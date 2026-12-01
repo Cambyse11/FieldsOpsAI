@@ -1,0 +1,125 @@
+# Security Model
+
+> Status: **Phase 0 (design)**. Nothing below is implemented yet except configuration
+> validation. Each control is implemented in the phase noted, *before* the functionality
+> it protects is exposed.
+
+## 1. Threat model (summary)
+
+| Asset | Threat | Primary control |
+|---|---|---|
+| User accounts | Credential stuffing, token theft | Argon2id, login rate limit, httpOnly cookies, short-lived access tokens, refresh rotation with reuse detection |
+| Restricted documents | Unauthorized retrieval, leakage via the LLM | Clearance filter **inside** the retrieval SQL; restricted text never enters a prompt for a user without clearance |
+| Equipment / incident data | SQL injection, over-broad access | ORM / bound parameters only; predefined operations; RBAC on every endpoint and tool |
+| Field operations | Agent executes harmful or duplicate actions | Closed action catalog, human approval, separation of duties, idempotency keys |
+| Agent behavior | Prompt injection (direct or via documents) | Untrusted-content isolation, output schema validation, tool allowlists, writes impossible without approval |
+| Secrets | Leakage in code, logs, traces | Env-only config, `SecretStr`, log/trace redaction, `.env` git-ignored, secret scanning in CI |
+| Audit trail | Tampering, gaps | Append-only table, every sensitive operation audited in the same transaction |
+
+## 2. Authentication (Phase 1)
+
+- Passwords hashed with **Argon2id** (`pwdlib`); minimum length policy; constant-time
+  comparison; identical error for unknown user and wrong password.
+- **Access token**: JWT, 15 min, signed HS256 with a secret from env (rotatable; `kid`
+  header prepared for key rotation).
+- **Refresh token**: opaque random value, stored **hashed**, 7 days, rotated on every use;
+  presenting an already-used token revokes the whole token family (theft detection).
+- Both delivered as `httpOnly; Secure; SameSite=Lax` cookies. The frontend reaches the API
+  through a same-origin proxy, so no token is ever readable by JavaScript and CORS stays
+  closed. CSRF: SameSite=Lax + state-changing requests require a custom header
+  (`X-Requested-With`) that cross-site forms cannot set. See
+  [ADR-0009](decisions/0009-authentication.md).
+- **API tokens** (for MCP / scripts): random, shown once, stored hashed, scoped to the
+  issuing user's role, expirable, revocable.
+
+## 3. Authorization — RBAC (Phase 1)
+
+Roles are fixed; permissions are a code-level matrix checked by a FastAPI dependency
+(`require(Permission.X)`) on routes **and** by the tool layer for agent/MCP calls.
+
+| Permission | TECHNICIAN | ENGINEER | ADMIN |
+|---|:-:|:-:|:-:|
+| `equipment:read`, `incidents:read`, `interventions:read` | ✅ | ✅ | ✅ |
+| `incidents:create`, `incidents:update` | ✅ | ✅ | ✅ |
+| `documents:read` (INTERNAL) | ✅ | ✅ | ✅ |
+| `documents:read` (RESTRICTED) | — | ✅ | ✅ |
+| `documents:upload`, `documents:manage` | — | ✅ | ✅ |
+| `agent:run`, `interventions:propose`, `mcp:use` | ✅ | ✅ | ✅ |
+| `interventions:approve` — LOW / MEDIUM risk | — | ✅ | ✅ |
+| `interventions:approve` — HIGH risk | — | — | ✅ |
+| `analytics:read` | ✅ | ✅ | ✅ |
+| `observability:read` | — | ✅ | ✅ |
+| `audit:read`, `users:manage`, `evaluations:run` | — | — | ✅ |
+
+Additional rules:
+- **Separation of duties**: the user who requested an intervention cannot approve it.
+- **Ownership**: users see only their own conversations unless they hold `observability:read`.
+
+*Trade-off:* an enum + matrix is simpler and easier to audit than a dynamic
+roles/permissions schema. A customer needing custom roles would justify migrating to
+table-driven permissions; that is listed as future work, not built speculatively.
+
+## 4. Data protection
+
+- Synthetic data only; no real company data anywhere in the repository.
+- Secrets only from environment (`pydantic.SecretStr`); never logged; Langfuse traces pass
+  through a redaction function (emails, tokens, API keys patterns).
+- Uploads: allowlisted types checked by **magic bytes**, not extension; size limit; SHA-256
+  stored; files stored outside any web-served path; parsers run with page/size limits to
+  bound decompression-bomb style inputs.
+- Errors: centralized handler returns Problem Details with a `request_id`; internals are
+  logged server-side only.
+
+## 5. Prompt injection
+
+Retrieved documents, incident descriptions, and user messages are **untrusted input**.
+Defense in depth — no single layer is assumed sufficient:
+
+1. **Structural isolation**: untrusted text is placed in clearly delimited blocks
+   (`<document id=... trust="untrusted">`), and the system prompt instructs the model to
+   treat it as data. This reduces but does not eliminate risk.
+2. **Ingestion scanning**: chunks matching injection heuristics (instructions to ignore
+   rules, role-play directives, tool-call-like syntax) are flagged in metadata, surfaced in
+   the UI, and down-weighted or excluded from retrieval.
+3. **Capability limitation (the real control)**: the model cannot execute writes. It can
+   only emit a typed `ActionProposal` from a closed catalog; execution requires a human
+   approval record created through an authenticated endpoint. A successful injection can at
+   worst produce a bad *proposal* that a human sees with its evidence.
+4. **Output validation**: every LLM output is parsed against a Pydantic schema; cited
+   evidence IDs must exist in the run's evidence set.
+5. **Evaluation**: the eval suite contains injection scenarios (in documents and in user
+   messages) and measures policy compliance — see [evaluation.md](evaluation.md).
+
+## 6. Tool execution restrictions
+
+- Tools are registered with: input schema, required permission, `read` / `write` flag,
+  timeout, and an audit category.
+- The LLM sees only **read** tools during analysis. Write capabilities exist only in the
+  deterministic `ACTION_EXECUTION` node, reachable only from an approved `HUMAN_APPROVAL`.
+- No tool accepts SQL, file paths, URLs, or shell input. Arguments are typed identifiers
+  and bounded values (e.g. `tag: constr(pattern=r"^EQ-\d{3,5}$")`, time windows ≤ 30 days).
+- Tool-call budget per run (max rounds, max calls) prevents runaway loops and cost spikes.
+
+## 7. Human approval & idempotency
+
+- Interventions follow a state machine; invalid transitions are rejected in the service layer.
+- Approval endpoint requires `Idempotency-Key`; replaying the same key returns the original
+  result. Execution uses the intervention's own unique `idempotency_key` when calling the
+  `FieldGateway`, so a retried resume cannot create a duplicate field operation.
+- Proposals expire (configurable, default 24h) — a stale diagnosis should not be executed.
+- The executed action is **simulated** (`SimulatedFieldGateway`): this project does not
+  integrate with real field systems, and says so in the UI.
+
+## 8. Audit logging
+
+Logged: logins (success/failure), role changes, document uploads/archives, agent runs,
+every tool call, every proposal, approval, rejection, and execution, MCP calls, and
+permission denials. Each entry has actor type (USER/AGENT/MCP/SYSTEM), actor user, action,
+resource, request ID, and timestamp. Audit writes share the transaction of the action they
+record.
+
+## 9. Known limitations (to be kept honest)
+
+- Rate limiting is in-process (single instance). Horizontal scaling needs a shared store.
+- No SSO/OIDC; no MFA. Both are standard enterprise asks and listed as future work.
+- Prompt-injection defenses reduce risk; they do not make injection impossible.
