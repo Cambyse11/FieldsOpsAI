@@ -4,6 +4,7 @@ from fastapi import FastAPI
 
 from fieldops.api import health
 from fieldops.core.config import Environment, Settings, get_settings
+from fieldops.core.errors import register_error_handling
 from fieldops.core.logging import configure_logging
 
 API_PREFIX = "/api/v1"
@@ -22,6 +23,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
         openapi_url="/api/openapi.json" if is_dev else None,
     )
+    register_error_handling(app)
     app.include_router(health.router, prefix=API_PREFIX)
     return app
 
