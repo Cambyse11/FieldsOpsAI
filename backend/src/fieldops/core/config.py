@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     log_json: bool = Field(default=False, description="JSON logs; forced on outside development.")
 
     jwt_secret: SecretStr = SecretStr(_INSECURE_DEV_SECRET)
+    jwt_issuer: str = "fieldops-ai"
+    jwt_audience: str = "fieldops-api"
+    access_token_ttl_minutes: int = Field(default=15, ge=1, le=60)
+    refresh_token_ttl_days: int = Field(default=7, ge=1, le=30)
 
     @model_validator(mode="after")
     def _reject_insecure_defaults(self) -> Settings:
