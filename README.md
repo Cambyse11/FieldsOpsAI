@@ -68,18 +68,32 @@ Details: [architecture](docs/architecture.md) · [data model](docs/data-model.md
 
 ## Getting started (current state)
 
-Prerequisites: [uv](https://docs.astral.sh/uv/), a Docker-compatible container runtime.
+Status: **Phase 1 — core application** (auth, RBAC, audit log, equipment / incident /
+intervention APIs, synthetic data). No AI features yet.
+
+Prerequisites: [uv](https://docs.astral.sh/uv/) and PostgreSQL 18 (native install or the
+`db` service of `docker compose`).
 
 ```bash
-cp .env.example .env          # then set POSTGRES_PASSWORD and JWT_SECRET
+cp .env.example .env          # set JWT_SECRET, POSTGRES_PASSWORD, DATABASE_URL,
+                              # TEST_DATABASE_URL and SEED_USER_PASSWORD
+# Native PostgreSQL on Windows: create the role and both databases
+#   pwsh scripts/dev/create-local-db.ps1
 cd backend
 uv sync
-uv run pytest
-uv run uvicorn fieldops.main:create_app --factory --reload
-# → http://127.0.0.1:8000/api/v1/health/live
+uv run alembic upgrade head
+uv run python -m fieldops.synthetic.seed --seed 42      # add --reset to reload
+uv run pytest                 # integration tests use TEST_DATABASE_URL (*_test only)
+uv run python -m fieldops.serve --port 8000
+# → http://127.0.0.1:8000/api/docs
 ```
 
-Full stack: `docker compose up --build` (database + backend skeleton).
+Seeded demo users (password = `SEED_USER_PASSWORD`): `alex.morgan@fieldops.example` (admin),
+`sam.rivera@fieldops.example` (engineer), `taylor.kim@fieldops.example` (technician).
+Demo scenario: equipment `EQ-104` is offline after a firmware update.
+
+Docker: `docker compose up --build` starts the database and the API. Migrations and the
+seed are not run automatically yet (Phase 7).
 
 ## Sections completed in later phases
 

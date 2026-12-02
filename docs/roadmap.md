@@ -5,6 +5,9 @@ and a review before the next phase starts.
 
 ## Phases
 
+Current status: Phase 0 done, Phase 1 done (pending review). Each phase ends with a
+report of what was implemented, tested, left incomplete and its known limitations.
+
 | Phase | Scope | Exit criteria |
 |---|---|---|
 | **0 — Foundation** | Architecture docs, ADRs, conventions, repo layout, backend skeleton, Docker foundation, CI skeleton | Docs reviewed; skeleton lints, type-checks and its tests pass; `docker compose config` valid |

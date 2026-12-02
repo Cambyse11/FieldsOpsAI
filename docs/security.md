@@ -29,7 +29,7 @@
   closed. CSRF: SameSite=Lax + state-changing requests require a custom header
   (`X-Requested-With`) that cross-site forms cannot set. See
   [ADR-0009](decisions/0009-authentication.md).
-- **API tokens** (for MCP / scripts): random, shown once, stored hashed, scoped to the
+- **API tokens** (for MCP / scripts, *planned for Phase 4*): random, shown once, stored hashed, scoped to the
   issuing user's role, expirable, revocable.
 
 ## 3. Authorization — RBAC (Phase 1)
@@ -120,6 +120,11 @@ record.
 
 ## 9. Known limitations (to be kept honest)
 
-- Rate limiting is in-process (single instance). Horizontal scaling needs a shared store.
+- Rate limiting is in-process (single instance) and currently covers `/auth/login` only
+  (20/min per IP, 5 per 5 min per account). Horizontal scaling needs a shared store;
+  limits on agent endpoints arrive with Phase 3.
+- CSRF protection relies on SameSite=Lax cookies plus a required `X-Requested-With` header
+  on unsafe `/api` requests; it assumes the same-origin proxy described in ADR-0009.
+- Users are created by an admin; there is no self-service password reset yet.
 - No SSO/OIDC; no MFA. Both are standard enterprise asks and listed as future work.
 - Prompt-injection defenses reduce risk; they do not make injection impossible.
