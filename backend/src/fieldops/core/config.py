@@ -20,12 +20,21 @@ class Environment(StrEnum):
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    # Repository-root .env first, then backend/.env (later files override earlier ones).
+    model_config = SettingsConfigDict(
+        env_file=("../.env", ".env"), env_file_encoding="utf-8", extra="ignore"
+    )
 
     app_name: str = "FieldOps AI"
     environment: Environment = Environment.DEVELOPMENT
     log_level: str = "INFO"
     log_json: bool = Field(default=False, description="JSON logs; forced on outside development.")
+
+    database_url: SecretStr = SecretStr(
+        "postgresql+psycopg://fieldops:fieldops@127.0.0.1:5432/fieldops"
+    )
+    database_echo: bool = False
+    cookie_secure: bool = True  # set False only for plain-http local development
 
     jwt_secret: SecretStr = SecretStr(_INSECURE_DEV_SECRET)
     jwt_issuer: str = "fieldops-ai"

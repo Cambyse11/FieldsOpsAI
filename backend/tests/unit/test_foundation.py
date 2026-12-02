@@ -17,12 +17,16 @@ def test_liveness_endpoint_returns_ok() -> None:
 
 def test_production_refuses_default_jwt_secret() -> None:
     with pytest.raises(ValidationError, match="JWT_SECRET"):
-        Settings(environment=Environment.PRODUCTION)
+        Settings(_env_file=None, environment=Environment.PRODUCTION)
 
 
 def test_production_refuses_short_jwt_secret() -> None:
     with pytest.raises(ValidationError, match="JWT_SECRET"):
-        Settings(environment=Environment.PRODUCTION, jwt_secret=SecretStr("too-short"))
+        Settings(
+            _env_file=None,
+            environment=Environment.PRODUCTION,
+            jwt_secret=SecretStr("too-short"),
+        )
 
 
 def test_production_hides_interactive_docs() -> None:
