@@ -131,6 +131,7 @@ fieldops-ai/
 │   │   │   ├── tools/            # registry.py + one file per tool family
 │   │   │   ├── agent/            # state.py graph.py nodes/ routing.py confidence.py prompts/
 │   │   │   └── guardrails/       # untrusted-content wrapping, output validation
+│   │   ├── synthetic/            # failure-mode catalog + deterministic dataset generator
 │   │   ├── gateway/              # FieldGateway protocol + SimulatedFieldGateway
 │   │   ├── mcp_server/           # server.py, identity mapping
 │   │   └── observability/
@@ -139,7 +140,7 @@ fieldops-ai/
 │       ├── unit/  integration/  api/
 ├── frontend/                     # Next.js app (Phase 5)
 ├── data/
-│   ├── synthetic/                # generator code + generated corpus (deterministic seed)
+│   ├── corpus/                   # generated technical documents (Phase 2)
 ├── evals/
 │   ├── scenarios/                # YAML scenarios (input, expected tools, expected policy)
 │   ├── runners/                  # rag_eval.py agent_eval.py perf_eval.py

@@ -22,6 +22,7 @@ erDiagram
     USERS ||--o{ REFRESH_TOKENS : has
     USERS ||--o{ API_TOKENS : "has (MCP)"
     SITES ||--o{ EQUIPMENT : hosts
+    EQUIPMENT ||--o{ EQUIPMENT : "powers / relays data for"
     EQUIPMENT_MODELS ||--o{ EQUIPMENT : "instance of"
     EQUIPMENT ||--o{ TELEMETRY_READINGS : emits
     EQUIPMENT ||--o{ INCIDENTS : "affected by"
@@ -67,8 +68,11 @@ erDiagram
         uuid site_id FK
         enum status "OPERATIONAL | DEGRADED | OFFLINE | MAINTENANCE | DECOMMISSIONED"
         string firmware_version
+        timestamptz firmware_updated_at
         timestamptz installed_at
         timestamptz last_seen_at
+        uuid powered_by_id FK "nullable, POWER device"
+        uuid connected_via_id FK "nullable, DAQ or COMMS device"
         jsonb attributes
     }
     TELEMETRY_READINGS {
@@ -216,8 +220,11 @@ erDiagram
 
 ## Notes on specific choices
 
-- **Telemetry** is a deliberately small time-series table (synthetic readings around each
-  incident). It exists because "stopped transmitting for three hours" must be *checkable
+- **Equipment topology** (`powered_by_id`, `connected_via_id`) is first-class because
+  diagnosis depends on it: if EQ-104 is silent while a neighbour on the same power supply
+  and gateway still reports, power and communications are unlikely causes.
+- **Telemetry** is a deliberately small time-series table (hourly synthetic readings over
+  the last 7 days). It exists because "stopped transmitting for three hours" must be *checkable
   evidence* (`last_seen_at`, RSSI, battery voltage), not something the model takes on faith.
   It is not a TSDB and is not meant to scale.
 - **`document_chunks.embedding` dimension** is fixed at migration time from configuration.
@@ -227,6 +234,10 @@ erDiagram
 - **LangGraph checkpoint tables** are created and owned by `langgraph-checkpoint-postgres`
   in a separate schema (`agent_checkpoints`); application tables never reference them by
   foreign key — the link is `agent_runs.thread_id`.
+- **Synthetic data** comes from `fieldops.synthetic` (catalog of fictional models and
+  failure modes → deterministic generator). Each incident carries a ground-truth failure
+  mode for evaluation; for unresolved incidents it is **never persisted**, otherwise the
+  agent under test could read the answer.
 - **Roles** are an enum plus an in-code permission matrix rather than a roles/permissions
   table pair: three fixed roles do not justify a dynamic RBAC editor. Trade-off documented
   in [security.md](security.md).
