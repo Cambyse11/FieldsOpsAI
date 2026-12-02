@@ -104,6 +104,14 @@ def test_incident_failure_modes_match_equipment_model(dataset: SyntheticDataset)
         assert incident.type is failure.incident_type
 
 
+def test_firmware_watchdog_failures_only_where_firmware_explains_them(
+    dataset: SyntheticDataset,
+) -> None:
+    for incident in dataset.incidents:
+        if incident.ground_truth_failure_mode == "FM-DAQ-FW-WATCHDOG":
+            assert incident.resolved_at is not None  # history only, rolled back since
+
+
 def test_incident_timelines_are_valid(dataset: SyntheticDataset) -> None:
     for incident in dataset.incidents:
         assert incident.opened_at <= dataset.reference_time

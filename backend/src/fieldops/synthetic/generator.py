@@ -141,8 +141,8 @@ class _Builder:
     def failure_modes_for(self, model: EquipmentModel) -> list[FailureMode]:
         return [f for f in FAILURE_MODES.values() if f.applies_to(model)]
 
-    def pick_failure(self, model: EquipmentModel) -> FailureMode:
-        candidates = self.failure_modes_for(model)
+    def pick_failure(self, model: EquipmentModel, *, exclude: str | None = None) -> FailureMode:
+        candidates = [f for f in self.failure_modes_for(model) if f.code != exclude]
         return self.rng.choices(candidates, weights=[f.weight for f in candidates])[0]
 
 
@@ -314,7 +314,8 @@ def _build_open_incidents(b: _Builder) -> list[IncidentRecord]:
     candidates = [e for e in b.equipment if e.site_code != scenario_site]
     incidents: list[IncidentRecord] = []
     for device in b.rng.sample(candidates, OPEN_INCIDENTS):
-        failure = b.pick_failure(MODELS[device.model_code])
+        # The firmware 3.2.0 failure belongs to the EQ-104 scenario only.
+        failure = b.pick_failure(MODELS[device.model_code], exclude=_SCENARIO_FAILURE)
         onset = b.between(b.now - timedelta(days=5), b.now - timedelta(hours=6))
         opened = onset + timedelta(hours=b.rng.uniform(0.5, 5))
         status = b.rng.choice([IncidentStatus.OPEN, IncidentStatus.INVESTIGATING])
