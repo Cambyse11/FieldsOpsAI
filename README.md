@@ -4,10 +4,10 @@
 field and maintenance teams diagnose equipment incidents from evidence, prepare
 interventions, and execute them only after human approval.
 
-> **Project status: Phase 3 — diagnostic agent (backend only).**
+> **Project status: Phase 4 — MCP server (backend only).**
 > Working today: the core API (auth, RBAC, audit, equipment / incidents / interventions),
-> the RAG engine, and the LangGraph diagnostic agent with human approval, served over SSE.
-> There is no frontend yet. Nothing below is claimed as working unless this banner says
+> the RAG engine, the LangGraph diagnostic agent with human approval (served over SSE), and
+> an MCP server on the same tool registry. There is no frontend yet. Nothing below is claimed as working unless this banner says
 > so. See the [roadmap](docs/roadmap.md).
 
 ## The business problem
@@ -108,6 +108,36 @@ uv run python -m fieldops.serve --port 8000
 Seeded demo users (password = `SEED_USER_PASSWORD`): `alex.morgan@fieldops.example` (admin),
 `sam.rivera@fieldops.example` (engineer), `taylor.kim@fieldops.example` (technician).
 Demo scenario: equipment `EQ-104` is offline after a firmware update.
+
+### MCP server
+
+Create a personal API token while signed in (`POST /api/v1/users/me/api-tokens`, shown once),
+then either run the server over stdio for a desktop MCP client, or over HTTP:
+
+```bash
+cd backend
+FIELDOPS_API_TOKEN=fo_pat_... uv run python -m fieldops.mcp_server stdio
+uv run python -m fieldops.mcp_server http --port 8001   # clients send Authorization: Bearer
+```
+
+A desktop client entry (for example in Claude Desktop's `claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "fieldops": {
+      "command": "uv",
+      "args": ["--directory", "/path/to/fieldops-ai/backend", "run", "python", "-m",
+               "fieldops.mcp_server", "stdio"],
+      "env": { "FIELDOPS_API_TOKEN": "fo_pat_..." }
+    }
+  }
+}
+```
+
+Exposed tools: `search_documentation`, `get_equipment`, `search_incident_history`,
+`get_intervention` and `prepare_intervention_request` (creates a draft that a qualified user
+must approve in FieldOps; nothing is executed over MCP).
 
 Docker: `docker compose up --build` starts the database and the API. Migrations and the
 seed are not run automatically yet (Phase 7).

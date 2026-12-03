@@ -134,7 +134,7 @@ fieldops-ai/
 │   │   ├── synthetic/            # catalog, dataset generator, corpus generator, seed
 │   │   ├── evaluation/           # runners (retrieval now), linted and type-checked with the app
 │   │   ├── gateway/              # FieldGateway protocol + SimulatedFieldGateway
-│   │   ├── mcp_server/           # server.py, identity mapping
+│   │   ├── mcp_server/           # server.py (tools, identity), __main__.py (stdio / http)
 │   │   └── observability/
 │   ├── scripts/                  # seed.py, ingest_corpus.py
 │   └── tests/
@@ -373,6 +373,31 @@ The MCP server (official Python SDK) exposes a **curated subset** of the tool re
 Identity: each MCP client authenticates with a per-user API token (hashed in DB) that maps
 to an application user and role; every call goes through the same permission checks and
 audit log as the REST API. Approval is deliberately **not** exposed over MCP.
+
+### Implementation notes (Phase 4)
+
+See [ADR-0011](decisions/0011-mcp-server.md) for the choices below.
+
+- **Code**: `fieldops.mcp_server` — `server.py` (tools, identity, HTTP auth middleware) and
+  `__main__.py` (entry point): `python -m fieldops.mcp_server stdio` (token from
+  `FIELDOPS_API_TOKEN`) or `python -m fieldops.mcp_server http --port 8001` (endpoint `/mcp`,
+  `Authorization: Bearer` on every request).
+- **Shared registry, restricted copy**: the MCP server builds its own `ToolRegistry` from the
+  shared specs listed in `MCP_TOOLS` (renamed for MCP). A tool not in that list does not exist
+  for MCP clients — calling `execute_intervention` returns "Unknown tool" and is audited.
+  The field gateway handed to MCP calls refuses any execution as a second barrier.
+- **Identity per call**: the token is resolved to its owner on every call, so revocation,
+  deactivation and role changes apply to a running session. `tools/list` only shows tools
+  the owner's role permits. HTTP requests without a valid token get `401` before reaching
+  MCP; on stdio a bad token stops the process at startup.
+- **Audit**: actor `MCP`, action `mcp.tool.<name>`, resource `api_token/<id>`; failed
+  authentications are recorded as `mcp.auth_failed` (no token material).
+- **Transport**: Streamable HTTP is stateless with JSON responses (no server-side session
+  to pin to a replica). Bound to localhost, the SDK's DNS-rebinding protection is on.
+- **Rate limit**: `MCP_CALLS_PER_MINUTE` per user (default 60), in-process.
+- **Outputs**: structured JSON (and the same JSON as text) with evidence-style `results`
+  (`kind`, `title`, `content`, `source` with the citation). Document and incident text is
+  untrusted data for the client's model; flagged chunks are excluded, as for the agent.
 
 ## 9. Infrastructure
 

@@ -1,11 +1,12 @@
 # API Contracts
 
-> Status: **Phase 3**. Implemented: health, auth, users (list/create/update), equipment
-> (list, detail, telemetry, incidents, documents), incidents (list/create/detail/update,
-> diagnose), interventions (list/propose/detail/approve/reject), documents (list, upload,
-> versions, archive), hybrid search, conversations and agent runs. Rows marked *(planned)* land in later phases. The
-> OpenAPI schema served at `/api/docs` is the authoritative contract for what exists; this
-> document records intent and conventions.
+> Status: **Phase 4**. Implemented: health, auth, users (list/create/update), personal API
+> tokens, equipment (list, detail, telemetry, incidents, documents), incidents
+> (list/create/detail/update, diagnose), interventions (list/propose/detail/approve/reject),
+> documents (list, upload, versions, archive), hybrid search, conversations and agent runs.
+> The MCP server is a separate entry point (see [architecture §8](architecture.md)). Rows
+> marked *(planned)* land in later phases. The OpenAPI schema served at `/api/docs` is the
+> authoritative contract for what exists; this document records intent and conventions.
 
 ## Conventions
 
@@ -46,7 +47,12 @@ Permissions below use the names defined in [security.md](security.md).
 | GET | `/users` | `users:manage` | |
 | POST | `/users` | `users:manage` | |
 | PATCH | `/users/{id}` | `users:manage` | Role change is audited |
-| POST | `/users/me/api-tokens` | `mcp:use` | *(planned, Phase 4)* Returns token once; stored hashed |
+| POST | `/users/me/api-tokens` | `mcp:use`, signed-in session only | Body `{name, expires_in_days≤365}` (default 90). Returns the `fo_pat_…` token once; stored hashed. A request authenticated by an API token gets `403`; more than 10 active tokens ⇒ `409` |
+| GET | `/users/me/api-tokens` | authenticated | Own tokens (metadata only, never the secret) |
+| DELETE | `/users/me/api-tokens/{id}` | authenticated | Revoke own token; `204`, idempotent; another user's token ⇒ `404` |
+
+An API token is accepted anywhere a session is, as `Authorization: Bearer fo_pat_…`; it
+acts with its owner's current role and clearance.
 
 ### Equipment
 | Method | Path | Permission |

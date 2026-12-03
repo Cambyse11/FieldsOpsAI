@@ -29,8 +29,11 @@
   closed. CSRF: SameSite=Lax + state-changing requests require a custom header
   (`X-Requested-With`) that cross-site forms cannot set. See
   [ADR-0009](decisions/0009-authentication.md).
-- **API tokens** (for MCP / scripts, *planned for Phase 4*): random, shown once, stored hashed, scoped to the
-  issuing user's role, expirable, revocable.
+- **API tokens** (for MCP / scripts): `fo_pat_` + 256 random bits, shown once, stored as
+  SHA-256, acting with the owner's *current* role and clearance (re-read on every use),
+  expiring (≤ 365 days, default 90), revocable by the owner, at most 10 active per user.
+  Tokens can only be created from a signed-in browser session, so a leaked token cannot
+  mint more. `last_used_at` is recorded (at most once per minute).
 
 ## 3. Authorization — RBAC (Phase 1)
 
@@ -119,6 +122,16 @@ Defense in depth — no single layer is assumed sufficient:
 - The executed action is **simulated** (`SimulatedFieldGateway`): this project does not
   integrate with real field systems, and says so in the UI.
 
+### MCP (Phase 4)
+
+- MCP clients get a restricted copy of the tool registry: five tools, one write
+  (`prepare_intervention_request`, which only creates a `PENDING_APPROVAL` draft with the
+  risk level from policy). No approval or execution tool exists for MCP, and its field
+  gateway refuses execution.
+- The token owner is the requester of any draft, so the separation-of-duties rule
+  (requester ≠ approver) applies to MCP drafts as to any other proposal.
+- Identity is resolved on every call; every call is audited with actor `MCP`.
+
 ## 8. Audit logging
 
 Logged: logins (success/failure), role changes, document uploads/archives, agent runs,
@@ -130,8 +143,14 @@ record.
 ## 9. Known limitations (to be kept honest)
 
 - Rate limiting is in-process (single instance): `/auth/login` (20/min per IP, 5 per 5 min
-  per account) and agent run creation (`AGENT_RUNS_PER_MINUTE` per user, default 10).
-  Horizontal scaling needs a shared store. There is no per-user token or cost budget yet.
+  per account), agent run creation (`AGENT_RUNS_PER_MINUTE` per user, default 10) and MCP
+  tool calls (`MCP_CALLS_PER_MINUTE` per user, default 60). Horizontal scaling needs a
+  shared store. There is no per-user token or cost budget yet.
+- MCP authorization uses static personal tokens, not the OAuth 2.1 flow the MCP
+  specification describes for remote servers; tokens carry the owner's full role (no
+  per-token scopes yet).
+- Text returned over MCP (documents, incidents) reaches the client's own model; this
+  project cannot control how that client treats it.
 - CSRF protection relies on SameSite=Lax cookies plus a required `X-Requested-With` header
   on unsafe `/api` requests; it assumes the same-origin proxy described in ADR-0009.
 - Users are created by an admin; there is no self-service password reset yet.

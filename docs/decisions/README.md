@@ -15,6 +15,7 @@ not edited; a new ADR supersedes it.
 | [0008](0008-observability.md) | OpenTelemetry + optional Langfuse + in-app run metrics | Accepted |
 | [0009](0009-authentication.md) | Cookie-based JWT sessions behind a same-origin proxy | Accepted |
 | [0010](0010-tooling-and-runtime-versions.md) | uv, Python 3.14, PostgreSQL 18, single psycopg driver | Accepted |
+| [0011](0011-mcp-server.md) | MCP server: restricted registry, personal tokens, stateless HTTP | Accepted |
 
 ## Template
 
