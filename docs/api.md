@@ -1,9 +1,9 @@
 # API Contracts
 
-> Status: **Phase 2**. Implemented: health, auth, users (list/create/update), equipment
-> (list, detail, telemetry, incidents, documents), incidents (list/create/detail/update),
-> interventions (list/propose/detail/approve/reject), documents (list, upload, versions,
-> archive) and hybrid search. Rows marked *(planned)* land in later phases. The
+> Status: **Phase 3**. Implemented: health, auth, users (list/create/update), equipment
+> (list, detail, telemetry, incidents, documents), incidents (list/create/detail/update,
+> diagnose), interventions (list/propose/detail/approve/reject), documents (list, upload,
+> versions, archive), hybrid search, conversations and agent runs. Rows marked *(planned)* land in later phases. The
 > OpenAPI schema served at `/api/docs` is the authoritative contract for what exists; this
 > document records intent and conventions.
 
@@ -64,7 +64,7 @@ Permissions below use the names defined in [security.md](security.md).
 | POST | `/incidents` | `incidents:create` |
 | GET | `/incidents/{reference}` | `incidents:read` |
 | PATCH | `/incidents/{reference}` | `incidents:update` (status transitions validated server-side) |
-| POST | `/incidents/{reference}/diagnose` | *(planned, Phase 3)* `agent:run` — starts an agent run pre-filled with the incident |
+| POST | `/incidents/{reference}/diagnose` | `agent:run` — starts an agent run on the incident; returns an SSE stream |
 
 ### Documents / Knowledge base
 | Method | Path | Permission | Notes |
@@ -81,18 +81,25 @@ text); size ≤ `MAX_UPLOAD_BYTES` (10 MB); PDFs ≤ 300 pages, not encrypted, w
 layer (no OCR). `mode` defaults to `hybrid_rerank`; `dense`, `keyword` and `hybrid` exist
 for evaluation and debugging. Searches are audited (query text truncated to 200 chars).
 
-### Conversations & agent runs *(planned, Phase 3)*
+### Conversations & agent runs
 | Method | Path | Permission | Notes |
 |---|---|---|---|
 | POST | `/conversations` | `agent:run` | |
 | GET | `/conversations` | `agent:run` | Own conversations only |
-| POST | `/conversations/{id}/messages` | `agent:run` | Returns SSE stream |
-| GET | `/agent-runs/{id}` | owner or `observability:read` | Full state: evidence, report, steps |
-| POST | `/agent-runs/{id}/input` | owner | Resume after a clarification interrupt |
+| GET | `/conversations/{id}` | `agent:run` | Own only (others ⇒ `404`); includes the conversation's runs |
+| POST | `/conversations/{id}/messages` | `agent:run` | Starts a run; returns an SSE stream |
+| GET | `/agent-runs/{id}` | owner or `observability:read` | Status, outcome, pending interrupt, report, per-node steps, tokens, estimated cost |
+| GET | `/agent-runs/{id}/events` | owner or `observability:read` | SSE stream of the segment currently executing (e.g. after an approval resumed the run) |
+| POST | `/agent-runs/{id}/input` | owner (others ⇒ `403`) | Answers a clarification interrupt; `409` if the run is not waiting for input |
 
-SSE event types: `run.started`, `node.started`, `node.completed`, `tool.called`,
-`tool.result`, `token` (final report streaming), `approval.required`,
-`clarification.required`, `run.completed`, `run.failed`.
+Starting a run (`/messages`, `/diagnose`) is limited to `AGENT_RUNS_PER_MINUTE` per user
+(default 10; `429` beyond). Runs execute in the background: closing the stream does not
+cancel the run, and its state stays readable through `GET /agent-runs/{id}`.
+
+SSE event types: `run.started`, `node.completed`, `tool.called`, `tool.result`,
+`clarification.required`, `approval.required`, `run.completed` (carries the report),
+`run.failed`. A stream ends on an interrupt or a terminal event. Not implemented:
+`node.started` and token streaming of the final report (it is short and structured).
 
 ### Interventions & approvals
 | Method | Path | Permission | Notes |
@@ -100,7 +107,7 @@ SSE event types: `run.started`, `node.started`, `node.completed`, `tool.called`,
 | GET | `/interventions?status=` | `interventions:read` | |
 | GET | `/interventions/{reference}` | `interventions:read` | Includes proposal + evidence |
 | POST | `/interventions` | `interventions:propose` | Manual proposal |
-| POST | `/interventions/{reference}/approve` | `interventions:approve` + risk-level rule + requester ≠ approver | `Idempotency-Key` required; resumes the agent thread (Phase 3) |
+| POST | `/interventions/{reference}/approve` | `interventions:approve` + risk-level rule + requester ≠ approver | `Idempotency-Key` required; resumes the agent run that proposed it (follow with `GET /agent-runs/{id}/events`) |
 | POST | `/interventions/{reference}/reject` | `interventions:approve` | Comment required |
 | GET | `/interventions/{reference}/approvals` | `interventions:read` | *(planned)* Approval history (today: embedded in the detail response) |
 

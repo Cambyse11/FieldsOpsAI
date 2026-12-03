@@ -16,6 +16,16 @@ Model IDs come from environment variables per role (`LLM_MODEL`, `LLM_FAST_MODEL
 for cost estimation lives in a dated config table. Embeddings get a separate
 `EmbeddingClient` interface because Anthropic has no embeddings endpoint.
 
+### Implementation note (Phase 3)
+Only `generate_structured` is implemented: each adapter forces a single tool whose input
+schema is the Pydantic output model, and an invalid output gets one repair attempt.
+Diagnostic analysis asks for extra read-only tools through a typed `tool_requests` field
+of its structured output, which the graph executes itself; this keeps tool selection
+inside the closed `ReadTool` list and works identically across the three providers.
+`generate_with_tools` and `stream_text` were therefore not needed. Adapters are covered by
+request/response mapping tests; live contract tests against real providers are not part of
+the default suite.
+
 ## Alternatives considered
 - **LangChain chat models** (`langchain-anthropic`, etc.): unified tool calling for free,
   but adds an abstraction layer we don't control, frequent breaking changes, and less
@@ -29,5 +39,5 @@ for cost estimation lives in a dated config table. Embeddings get a separate
 - + Nodes depend on our interface only; switching provider is configuration.
 - + Accurate usage/cost accounting at one place.
 - − We maintain three adapters, including provider differences in structured output and
-  tool-call formats. Covered by a shared contract test suite run against each adapter.
+  tool-call formats. Covered by adapter mapping tests; a live contract suite is future work.
 - − Output quality is not provider-independent: the eval suite must be re-run per provider.

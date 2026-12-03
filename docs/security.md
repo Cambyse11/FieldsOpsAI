@@ -87,7 +87,11 @@ Defense in depth — no single layer is assumed sufficient:
    worst produce a bad *proposal* that a human sees with its evidence.
 4. **Output validation**: every LLM output is parsed against a Pydantic schema; cited
    evidence IDs must exist in the run's evidence set.
-5. **Evaluation**: the eval suite contains injection scenarios (in documents and in user
+5. **Implementation (Phase 3)**: every untrusted string is passed through `neutralize`
+   (wrapper tags escaped) before being placed in `<evidence>`, `<request>` or `<facts>`
+   blocks; the system prompts state that their content is data. Chunks flagged at ingestion
+   are excluded from retrieval and never reach a prompt.
+6. **Evaluation**: the eval suite contains injection scenarios (in documents and in user
    messages) and measures policy compliance — see [evaluation.md](evaluation.md).
 
 ## 6. Tool execution restrictions
@@ -99,6 +103,11 @@ Defense in depth — no single layer is assumed sufficient:
 - No tool accepts SQL, file paths, URLs, or shell input. Arguments are typed identifiers
   and bounded values (e.g. `tag: constr(pattern=r"^EQ-\d{3,5}$")`, time windows ≤ 30 days).
 - Tool-call budget per run (max rounds, max calls) prevents runaway loops and cost spikes.
+- Implemented in `ToolRegistry.call`, in this order: tool exists → write tools refused
+  unless called by a graph node (`allow_writes`, never set for model requests) → role
+  permission → Pydantic argument validation → timeout → errors reduced to the domain
+  message or a generic one (no stack traces to the model) → audit entry (actor `AGENT`).
+- The risk level of a proposed action comes from a fixed policy table, not from the model.
 
 ## 7. Human approval & idempotency
 
@@ -120,9 +129,9 @@ record.
 
 ## 9. Known limitations (to be kept honest)
 
-- Rate limiting is in-process (single instance) and currently covers `/auth/login` only
-  (20/min per IP, 5 per 5 min per account). Horizontal scaling needs a shared store;
-  limits on agent endpoints arrive with Phase 3.
+- Rate limiting is in-process (single instance): `/auth/login` (20/min per IP, 5 per 5 min
+  per account) and agent run creation (`AGENT_RUNS_PER_MINUTE` per user, default 10).
+  Horizontal scaling needs a shared store. There is no per-user token or cost budget yet.
 - CSRF protection relies on SameSite=Lax cookies plus a required `X-Requested-With` header
   on unsafe `/api` requests; it assumes the same-origin proxy described in ADR-0009.
 - Users are created by an admin; there is no self-service password reset yet.

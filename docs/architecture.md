@@ -262,6 +262,40 @@ class AgentState(BaseModel):
     report: DiagnosticReport | None
 ```
 
+### Implementation notes (Phase 3)
+
+- **Code**: `fieldops.ai.agent` (state, nodes, graph, prompts, confidence, telemetry
+  detectors, fake policy), `fieldops.ai.tools` (registry, catalog, simulated gateway),
+  `fieldops.ai.providers` (adapters, fake), `fieldops.modules.agent` (run manager, API).
+- **Analysis requests tools** through a typed `tool_requests` list (see ADR-0004); rounds
+  are bounded by `AGENT_MAX_ANALYSIS_ROUNDS` and calls by `AGENT_MAX_TOOL_CALLS`.
+- **Telemetry evidence** is computed deterministically before the model sees it: over a
+  7-day window, the oldest third is the baseline (hour-of-day deseasonalized when it spans
+  ≥ 2 days); a level shift needs a z-test on the median of the last 24 readings or 6
+  readings beyond 4σ, plus ≥ 5% relative change; step vs ramp is a least-squares model
+  comparison; spikes need ≥ 2 readings beyond max(8σ, 25% of level). Measured on synthetic
+  seeds 1–10: 82 of 94 injected signatures detected (87%), 4 false signals on 514 healthy
+  devices (0.8%). Weak drifts on noisy sensors are the main misses.
+- **Confidence criteria** (validation node): C1 equipment identified (rule); C2 signals the
+  hypothesis claims appear in cited TEL evidence (rule); C3 a cited document applies to the
+  equipment model (rule); C4 a cited incident is resolved, on the same model, with a root
+  cause (rule; "same cause" stays a model judgment); C5 no contradicting evidence cited
+  (model). HIGH = C1∧C2∧(C3∨C4)∧C5; MEDIUM = C1∧(C2∨C3∨C4)∧C5; LOW = supported but
+  contradicted; INSUFFICIENT otherwise. Unknown evidence IDs are stripped and recorded.
+- **Proposals**: risk level comes from the action policy table, never from the model; a
+  proposal citing no known evidence is discarded; one proposal is submitted, and only when
+  the run has an incident (given, or the equipment's latest open incident).
+- **Checkpoints**: `AsyncPostgresSaver` tables are created by `alembic upgrade` (LangGraph's
+  `setup()` uses `CREATE INDEX CONCURRENTLY`, which must not run inside a request) and are
+  excluded from Alembic autogenerate. The serializer allowlists the state's own types.
+- **Run lifecycle**: `RUNNING → WAITING_INPUT | WAITING_APPROVAL → RUNNING → COMPLETED |
+  FAILED`. Runs execute as background tasks; each node is persisted as an `agent_steps`
+  row; approve/reject resume the waiting run, and the approval node re-reads the
+  intervention record (the source of truth). Execution is idempotent (row lock, `EXECUTING`
+  committed before the gateway call, gateway deduplicates by idempotency key).
+- **Known limitation**: a run left `RUNNING` by a process restart is not re-driven.
+  Waiting runs survive restarts (their state is checkpointed).
+
 ### Diagnostic report schema
 
 `incident_summary`, `equipment`, `evidence[]` (retrieved facts), `documentation_refs[]`

@@ -4,10 +4,11 @@
 field and maintenance teams diagnose equipment incidents from evidence, prepare
 interventions, and execute them only after human approval.
 
-> **Project status: Phase 0 — architecture and foundation.**
-> The design is documented; only a backend skeleton (health endpoint, validated
-> configuration, structured logging) exists. Nothing below is claimed as working unless
-> this banner says so. See the [roadmap](docs/roadmap.md).
+> **Project status: Phase 3 — diagnostic agent (backend only).**
+> Working today: the core API (auth, RBAC, audit, equipment / incidents / interventions),
+> the RAG engine, and the LangGraph diagnostic agent with human approval, served over SSE.
+> There is no frontend yet. Nothing below is claimed as working unless this banner says
+> so. See the [roadmap](docs/roadmap.md).
 
 ## The business problem
 
@@ -68,10 +69,17 @@ Details: [architecture](docs/architecture.md) · [data model](docs/data-model.md
 
 ## Getting started (current state)
 
-Status: **Phase 2 — RAG engine** (document upload and versioning, ingestion scanning,
-local embeddings, hybrid search with reranking and citations, retrieval evaluation) on top
-of the Phase 1 core (auth, RBAC, audit log, equipment / incident / intervention APIs).
-No LLM generation yet (Phase 3).
+Status: **Phase 3 — diagnostic agent**: LangGraph workflow (classification, equipment
+identification with clarification, parallel retrieval, bounded tool use, deterministic
+evidence validation and confidence, action planning, human approval, idempotent simulated
+execution), PostgreSQL checkpoints and an SSE API, on top of the Phase 2 RAG engine and
+the Phase 1 core.
+
+The agent defaults to `LLM_PROVIDER=fake`: a rule-based demo policy, deterministic and
+free, which is what the tests use. It is not a model; its reports are labelled `fake/...`
+and carry no cost. To use a real model, set `LLM_PROVIDER` (`anthropic`, `openai` or
+`mistral`), the matching `*_API_KEY`, and `LLM_MODEL` / `LLM_FAST_MODEL`; set the
+`LLM_*PRICE*` variables to get cost estimates (none are shown without prices).
 
 The database needs the `pgvector` extension: use the `db` service of `docker compose`
 (PostgreSQL 18 + pgvector). If a native PostgreSQL already uses port 5432, set
