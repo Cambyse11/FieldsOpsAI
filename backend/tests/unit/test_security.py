@@ -70,7 +70,7 @@ def test_unsigned_alg_none_token_is_rejected() -> None:
             "exp": now + timedelta(minutes=5),
             "jti": "x",
         },
-        key=None,
+        key="",  # alg "none": empty key
         algorithm="none",
     )
 

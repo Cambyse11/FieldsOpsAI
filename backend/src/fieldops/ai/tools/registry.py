@@ -1,13 +1,13 @@
-"""Tool registry: the only way the agent touches data or the field.
+"""Tool registry: the only way the agent and MCP clients touch data or the field.
 
 Every call goes through `ToolRegistry.call`, which enforces, in this order:
 
-1. the tool exists and is allowed for the calling node (read tools for the model, write
-   tools for planning/execution nodes only);
-2. the run's user holds the tool's permission (the same RBAC matrix as the HTTP API);
+1. the tool exists and is allowed for the caller (read tools for the model, write tools
+   for planning/execution nodes, and for MCP only the write tools it explicitly exposes);
+2. the user holds the tool's permission (the same RBAC matrix as the HTTP API);
 3. the arguments validate against the tool's Pydantic input model;
 4. a timeout;
-5. an audit entry (actor AGENT, on behalf of the run's user), whatever the outcome.
+5. an audit entry (actor AGENT or MCP, on behalf of the user), whatever the outcome.
 
 Tool errors are returned as data, never raised into the graph: a failed tool becomes a
 recorded step error and the run continues with less evidence.
@@ -40,11 +40,19 @@ MAX_LOGGED_ARGUMENT_CHARS = 200
 class ToolContext:
     session_factory: async_sessionmaker[AsyncSession]
     user: UserContext
-    run_id: uuid.UUID
+    run_id: uuid.UUID | None  # None outside an agent run (MCP)
     embedder: Embedder
     reranker: Reranker | None
     gateway: FieldGateway
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
+    actor_type: ActorType = ActorType.AGENT
+    api_token_id: uuid.UUID | None = None  # MCP: the token the call was made with
+
+    @property
+    def audit_resource(self) -> tuple[str, str | None]:
+        if self.run_id is not None:
+            return "agent_run", str(self.run_id)
+        return "api_token", str(self.api_token_id) if self.api_token_id else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +74,7 @@ class ToolSpec:
     permission: Permission | None
     writes: bool = False
     timeout_seconds: float = 20.0
+    agent_visible: bool = True  # False: never described to the model (MCP-only tools)
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,7 +96,7 @@ class ToolRegistry:
         return list(self._specs.values())
 
     def read_tools(self) -> list[ToolSpec]:
-        return [spec for spec in self._specs.values() if not spec.writes]
+        return [spec for spec in self._specs.values() if not spec.writes and spec.agent_visible]
 
     def describe_read_tools(self) -> str:
         """Tool catalog shown to the model (names, purpose, argument schema)."""
@@ -152,14 +161,16 @@ class ToolRegistry:
 
     @staticmethod
     async def _audit(ctx: ToolContext, record: ToolCallRecord, *, writes: bool) -> None:
+        prefix = "mcp" if ctx.actor_type is ActorType.MCP else "agent"
+        resource_type, resource_id = ctx.audit_resource
         async with ctx.session_factory() as session:
             record_audit(
                 session,
-                action=f"agent.tool.{record.tool}"[:80],
-                actor_type=ActorType.AGENT,
+                action=f"{prefix}.tool.{record.tool}"[:80],
+                actor_type=ctx.actor_type,
                 actor_user_id=ctx.user.id,
-                resource_type="agent_run",
-                resource_id=str(ctx.run_id),
+                resource_type=resource_type,
+                resource_id=resource_id,
                 details={
                     "node": record.node,
                     "ok": record.ok,

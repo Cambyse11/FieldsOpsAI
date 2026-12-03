@@ -1,8 +1,10 @@
-"""The agent's tools.
+"""Tools shared by the agent and the MCP server.
 
 Read tools (offered to the model during analysis) return evidence items; their text is
 untrusted and is wrapped as data in prompts. Write tools are called by graph nodes only,
 never chosen by the model, and act through the same services and checks as the HTTP API.
+Two tools exist for MCP clients only (`agent_visible=False`): `get_intervention` and
+`prepare_intervention_request`, which creates a draft awaiting human approval.
 """
 
 import re
@@ -296,6 +298,38 @@ async def get_intervention_status(ctx: ToolContext, args: InterventionArgs) -> T
     return ToolOutput(data=detail.model_dump(mode="json"))
 
 
+async def get_intervention(ctx: ToolContext, args: InterventionArgs) -> ToolOutput:
+    """Read-only (unlike `get_intervention_status`, it never records an expiry)."""
+    async with ctx.session_factory() as session:
+        detail = await intervention_service.get_detail(session, args.reference)
+    return ToolOutput(data=detail.model_dump(mode="json"))
+
+
+class PrepareArgs(BaseModel):
+    incident_reference: str = Field(pattern=INCIDENT_REF)
+    action_type: ActionType
+    rationale: str = Field(min_length=20, max_length=2000)
+
+
+async def prepare_intervention_request(ctx: ToolContext, args: PrepareArgs) -> ToolOutput:
+    """Draft for human approval: PENDING_APPROVAL, risk from policy, default expiry."""
+    async with ctx.session_factory() as session:
+        user = await session.get(User, ctx.user.id)
+        if user is None or not user.is_active:
+            raise NotFoundError("The calling user no longer exists or is inactive.")
+        detail = await intervention_service.propose(
+            session,
+            InterventionCreate(
+                incident_reference=args.incident_reference,
+                action_type=args.action_type,
+                rationale=args.rationale,
+            ),
+            user,
+            actor_type=ctx.actor_type,
+        )
+    return ToolOutput(data=detail.model_dump(mode="json"))
+
+
 async def execute_intervention(ctx: ToolContext, args: InterventionArgs) -> ToolOutput:
     async with ctx.session_factory() as session:
         detail = await intervention_service.execute_approved(
@@ -363,6 +397,26 @@ def build_registry() -> ToolRegistry:
                 handler=get_intervention_status,
                 permission=Permission.INTERVENTIONS_READ,
                 writes=True,  # may record an expiry; never offered to the model
+            ),
+            ToolSpec(
+                name="get_intervention",
+                description="Intervention details: status, risk level, rationale, approvals "
+                "and execution result.",
+                input_model=InterventionArgs,
+                handler=get_intervention,
+                permission=Permission.INTERVENTIONS_READ,
+                agent_visible=False,
+            ),
+            ToolSpec(
+                name="prepare_intervention_request",
+                description="Prepare an intervention request for an open incident. It is "
+                "created as PENDING_APPROVAL; a qualified person must approve it in "
+                "FieldOps before anything is executed. Risk level is set by policy.",
+                input_model=PrepareArgs,
+                handler=prepare_intervention_request,
+                permission=Permission.INTERVENTIONS_PROPOSE,
+                writes=True,
+                agent_visible=False,
             ),
             ToolSpec(
                 name="execute_intervention",

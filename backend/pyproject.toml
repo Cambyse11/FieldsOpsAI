@@ -27,6 +27,7 @@ dependencies = [
     "anthropic>=2.16.0,<3",
     "openai>=3.63.0,<4",
     "mistralai>=3.11.0,<4",
+    "mcp>=2.3.0,<2.4",
 ]
 
 [dependency-groups]

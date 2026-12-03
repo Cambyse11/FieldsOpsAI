@@ -91,6 +91,9 @@ class Settings(BaseSettings):
     intervention_expiry_hours: int = Field(default=24, ge=1, le=168)
     agent_runs_per_minute: int = Field(default=10, ge=1, le=120)
 
+    # MCP server (docs/architecture.md §8).
+    mcp_calls_per_minute: int = Field(default=60, ge=1, le=600)
+
     @model_validator(mode="after")
     def _reject_insecure_defaults(self) -> Settings:
         if self.environment is not Environment.DEVELOPMENT:
