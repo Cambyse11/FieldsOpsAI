@@ -223,7 +223,7 @@ def to_markdown(report: dict[str, Any]) -> str:
         "the evaluation (CPU, local models); they are indicative only.",
         "",
         f"Embedding: `{cfg['embedding_model']}` ({cfg['embedding_provider']}). "
-        f"Reranker: `{cfg['reranker_model']}`. Chunks ≤ {cfg['chunk_max_words']} words, "
+        f"Reranker: `{cfg['reranker_model']}`. Chunks <= {cfg['chunk_max_words']} words, "
         f"overlap {cfg['chunk_overlap_words']}. {cfg['candidates_per_retriever']} candidates "
         f"per retriever, RRF k={cfg['rrf_k']}.",
         "",

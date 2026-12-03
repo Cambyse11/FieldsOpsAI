@@ -1,0 +1,79 @@
+{
+  "generated_at": "2026-12-03T12:51:19+00:00",
+  "git_sha": "5b39a87",
+  "config": {
+    "embedding_provider": "local",
+    "embedding_model": "BAAI/bge-small-en-v1.5",
+    "reranker_model": "Xenova/ms-marco-MiniLM-L-6-v2",
+    "chunk_max_words": 350,
+    "chunk_overlap_words": 50,
+    "candidates_per_retriever": 30,
+    "rrf_k": 60,
+    "k": 5,
+    "gold_queries": 36,
+    "clearance": "RESTRICTED"
+  },
+  "modes": [
+    {
+      "mode": "dense",
+      "queries": 36,
+      "hit_at_1": 0.75,
+      "hit_at_k": 0.9444444444444444,
+      "recall_at_k": 0.8564814814814814,
+      "precision_at_k": 0.2611111111111111,
+      "mrr": 0.8243386243386244,
+      "latency_ms_p50": 23.63139999943087,
+      "latency_ms_p95": 34.08859999035485,
+      "misses": [
+        "q33",
+        "q35"
+      ]
+    },
+    {
+      "mode": "keyword",
+      "queries": 36,
+      "hit_at_1": 0.6111111111111112,
+      "hit_at_k": 0.9166666666666666,
+      "recall_at_k": 0.8518518518518519,
+      "precision_at_k": 0.25,
+      "mrr": 0.7280092592592592,
+      "latency_ms_p50": 15.189050005574245,
+      "latency_ms_p95": 19.535600004019216,
+      "misses": [
+        "q03",
+        "q21",
+        "q23"
+      ]
+    },
+    {
+      "mode": "hybrid",
+      "queries": 36,
+      "hit_at_1": 0.6944444444444444,
+      "hit_at_k": 0.9444444444444444,
+      "recall_at_k": 0.8842592592592592,
+      "precision_at_k": 0.2611111111111111,
+      "mrr": 0.7984126984126985,
+      "latency_ms_p50": 30.570149996492546,
+      "latency_ms_p95": 38.47900000982918,
+      "misses": [
+        "q18",
+        "q23"
+      ]
+    },
+    {
+      "mode": "hybrid_rerank",
+      "queries": 36,
+      "hit_at_1": 0.9166666666666666,
+      "hit_at_k": 0.9722222222222222,
+      "recall_at_k": 0.9351851851851851,
+      "precision_at_k": 0.29444444444444445,
+      "mrr": 0.9375,
+      "latency_ms_p50": 619.9079500001972,
+      "latency_ms_p95": 678.4133999899495,
+      "misses": [
+        "q35"
+      ]
+    }
+  ],
+  "permission_leaks": []
+}

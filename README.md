@@ -79,7 +79,9 @@ The database needs the `pgvector` extension: use the `db` service of `docker com
 
 Prerequisites: [uv](https://docs.astral.sh/uv/) and a Docker-compatible runtime for the
 database (`docker compose up -d db`). The first seed downloads the local embedding and
-reranking models (about 150 MB, cached).
+reranking models (about 150 MB, cached). On networks that block the Hugging Face CDN,
+download the files manually and set `EMBEDDING_MODEL_PATH` / `RERANKER_MODEL_PATH`
+(see `.env.example`).
 
 ```bash
 cp .env.example .env          # set JWT_SECRET, POSTGRES_PASSWORD, DATABASE_URL,
