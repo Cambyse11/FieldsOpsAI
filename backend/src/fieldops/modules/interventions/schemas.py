@@ -1,4 +1,6 @@
+import uuid
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -33,6 +35,8 @@ class InterventionDetail(InterventionSummary):
     expires_at: datetime | None
     executed_at: datetime | None
     approval: ApprovalOut | None
+    agent_run_id: uuid.UUID | None = None
+    execution_result: dict[str, Any] | None = None
 
 
 class InterventionCreate(BaseModel):

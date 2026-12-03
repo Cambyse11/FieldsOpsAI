@@ -1,12 +1,13 @@
-"""Intervention proposals and human approval decisions.
+"""Intervention proposals, human approval decisions and idempotent execution.
 
-Execution (the field gateway call) is added with the agent in Phase 3; in Phase 1 an
-approval moves the intervention to APPROVED and nothing is executed.
+State machine: PENDING_APPROVAL -> APPROVED | REJECTED | EXPIRED; APPROVED -> EXECUTING ->
+EXECUTED | FAILED. Only an APPROVED intervention can be executed, and the database record
+(not the agent) is what authorizes execution.
 """
 
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Final
+from typing import Any, Final, Protocol
 
 from sqlalchemy import Select, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,12 +16,14 @@ from sqlalchemy.orm import aliased
 from fieldops.api.pagination import Page, PageParams
 from fieldops.auth.permissions import check_approval
 from fieldops.core.errors import ConflictError, NotFoundError, PermissionDeniedError
+from fieldops.modules.audit.models import ActorType
 from fieldops.modules.audit.service import record_audit
 from fieldops.modules.equipment.models import Equipment
 from fieldops.modules.incidents.enums import IncidentStatus
 from fieldops.modules.incidents.models import Incident
 from fieldops.modules.interventions.enums import (
     ACTION_RISK,
+    ActionType,
     ApprovalDecision,
     InterventionStatus,
 )
@@ -112,6 +115,8 @@ async def get_detail(session: AsyncSession, reference: str) -> InterventionDetai
         expires_at=intervention.expires_at,
         executed_at=intervention.executed_at,
         approval=approval,
+        agent_run_id=intervention.agent_run_id,
+        execution_result=intervention.execution_result,
     )
 
 
@@ -126,8 +131,20 @@ async def _next_reference(session: AsyncSession, year: int) -> str:
 
 
 async def propose(
-    session: AsyncSession, payload: InterventionCreate, requester: User
+    session: AsyncSession,
+    payload: InterventionCreate,
+    requester: User,
+    *,
+    actor_type: ActorType = ActorType.USER,
+    agent_run_id: uuid.UUID | None = None,
+    proposal: dict[str, Any] | None = None,
+    ttl: timedelta = PROPOSAL_TTL,
 ) -> InterventionDetail:
+    """Create a PENDING_APPROVAL intervention.
+
+    When the agent proposes, `requester` is the user who started the run (so they cannot
+    approve their own request) and the audit entry records the AGENT as actor.
+    """
     incident = await session.scalar(
         select(Incident).where(Incident.reference == payload.incident_reference)
     )
@@ -144,20 +161,28 @@ async def propose(
         risk_level=ACTION_RISK[payload.action_type],
         status=InterventionStatus.PENDING_APPROVAL,
         rationale=payload.rationale,
-        proposal={},
+        proposal=proposal or {},
+        agent_run_id=agent_run_id,
         idempotency_key=uuid.uuid4().hex,
         requested_by_id=requester.id,
         requested_at=now,
-        expires_at=now + PROPOSAL_TTL,
+        expires_at=now + ttl,
     )
     session.add(intervention)
+    details: dict[str, Any] = {
+        "action_type": payload.action_type.value,
+        "risk": intervention.risk_level.value,
+    }
+    if agent_run_id is not None:
+        details["agent_run_id"] = str(agent_run_id)
     record_audit(
         session,
         action="intervention.proposed",
+        actor_type=actor_type,
         actor_user_id=requester.id,
         resource_type="intervention",
         resource_id=intervention.reference,
-        details={"action_type": payload.action_type.value, "risk": intervention.risk_level.value},
+        details=details,
     )
     await session.commit()
     return await get_detail(session, intervention.reference)
@@ -241,6 +266,100 @@ async def decide(
         resource_type="intervention",
         resource_id=reference,
         details={"risk": intervention.risk_level.value},
+    )
+    await session.commit()
+    return await get_detail(session, reference)
+
+
+# -- execution -----------------------------------------------------------------------------
+class GatewayResult(Protocol):
+    @property
+    def ok(self) -> bool: ...
+
+    @property
+    def detail(self) -> str: ...
+
+
+class FieldGateway(Protocol):
+    """Whatever performs the action in the field. Must deduplicate on `idempotency_key`."""
+
+    async def execute(
+        self, *, idempotency_key: str, action_type: ActionType, equipment_tag: str
+    ) -> GatewayResult: ...
+
+
+async def get_status(session: AsyncSession, reference: str) -> InterventionStatus:
+    """Current status; a pending proposal past its expiry becomes EXPIRED."""
+    intervention, _, _ = await _load(session, reference, for_update=True)
+    now = datetime.now(UTC)
+    if (
+        intervention.status is InterventionStatus.PENDING_APPROVAL
+        and intervention.expires_at is not None
+        and intervention.expires_at <= now
+    ):
+        intervention.status = InterventionStatus.EXPIRED
+        record_audit(
+            session,
+            action="intervention.expired",
+            actor_type=ActorType.SYSTEM,
+            resource_type="intervention",
+            resource_id=reference,
+        )
+    status = intervention.status
+    await session.commit()
+    return status
+
+
+async def execute_approved(
+    session: AsyncSession,
+    reference: str,
+    gateway: FieldGateway,
+    *,
+    actor_user_id: uuid.UUID | None,
+) -> InterventionDetail:
+    """Execute an APPROVED intervention exactly once.
+
+    1. Lock the row; EXECUTED / FAILED: return the recorded outcome (replay, no new call).
+    2. APPROVED -> EXECUTING is committed *before* the gateway call.
+    3. The gateway receives the intervention's idempotency key, so a retry after a crash
+       between steps 2 and 4 (status still EXECUTING) cannot act twice in the field.
+    4. EXECUTED / FAILED with the gateway's answer.
+    """
+    intervention, _, tag = await _load(session, reference, for_update=True)
+    if intervention.status in (InterventionStatus.EXECUTED, InterventionStatus.FAILED):
+        await session.commit()
+        return await get_detail(session, reference)
+    if intervention.status not in (InterventionStatus.APPROVED, InterventionStatus.EXECUTING):
+        status = intervention.status
+        await session.commit()
+        raise ConflictError(
+            f"Intervention is {status}, not approved.",
+            extra={"current_status": status.value},
+        )
+    intervention.status = InterventionStatus.EXECUTING
+    key, action_type = intervention.idempotency_key, intervention.action_type
+    await session.commit()
+
+    try:
+        result = await gateway.execute(
+            idempotency_key=key, action_type=action_type, equipment_tag=tag
+        )
+        ok, detail = result.ok, result.detail
+    except Exception as exc:  # the outcome must be recorded whatever the gateway does
+        ok, detail = False, f"Gateway error: {type(exc).__name__}"
+
+    intervention, _, _ = await _load(session, reference, for_update=True)
+    intervention.status = InterventionStatus.EXECUTED if ok else InterventionStatus.FAILED
+    intervention.executed_at = datetime.now(UTC) if ok else None
+    intervention.execution_result = {"ok": ok, "detail": detail, "simulated": True}
+    record_audit(
+        session,
+        action="intervention.executed" if ok else "intervention.execution_failed",
+        actor_type=ActorType.AGENT,
+        actor_user_id=actor_user_id,
+        resource_type="intervention",
+        resource_id=reference,
+        details={"detail": detail[:500]},
     )
     await session.commit()
     return await get_detail(session, reference)
