@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import Depends, Request
 
 from fieldops.api.deps import SessionDep, SettingsDep
+from fieldops.auth import api_tokens
 from fieldops.auth.permissions import Permission, has_permission
 from fieldops.core.errors import AuthenticationError, PermissionDeniedError
 from fieldops.core.security import InvalidTokenError, decode_access_token
@@ -27,6 +28,10 @@ async def get_current_user(request: Request, session: SessionDep, settings: Sett
     token = _extract_access_token(request)
     if token is None:
         raise AuthenticationError("Authentication required.")
+    if api_tokens.is_api_token(token):
+        owner, api_token = await api_tokens.authenticate(session, token)
+        request.state.api_token_id = api_token.id
+        return owner
     try:
         claims = decode_access_token(token, settings)
     except InvalidTokenError:
@@ -39,6 +44,10 @@ async def get_current_user(request: Request, session: SessionDep, settings: Sett
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def authenticated_with_api_token(request: Request) -> bool:
+    return getattr(request.state, "api_token_id", None) is not None
 
 
 def require(permission: Permission) -> Callable[..., Awaitable[User]]:

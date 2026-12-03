@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI
 
 from fieldops.api import health
+from fieldops.auth.api_tokens_router import router as api_tokens_router
 from fieldops.auth.router import router as auth_router
 from fieldops.core.config import Environment, Settings, get_settings
 from fieldops.core.csrf import CsrfHeaderMiddleware
@@ -64,6 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     for router in (
         health.router,
         auth_router,
+        api_tokens_router,
         users_router,
         equipment_router,
         incidents_router,
