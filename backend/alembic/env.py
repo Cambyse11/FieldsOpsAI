@@ -12,6 +12,7 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from fieldops.ai.agent.checkpoints import ensure_checkpoint_tables, include_object
 from fieldops.core.config import get_settings
 from fieldops.core.event_loop import run
 from fieldops.models import Base
@@ -38,13 +39,19 @@ def run_migrations_offline() -> None:
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
         compare_type=True,
+        include_object=include_object,
     )
     with context.begin_transaction():
         context.run_migrations()
 
 
 def do_run_migrations(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
+    context.configure(
+        connection=connection,
+        target_metadata=target_metadata,
+        compare_type=True,
+        include_object=include_object,
+    )
     with context.begin_transaction():
         context.run_migrations()
 
@@ -54,6 +61,9 @@ async def run_async_migrations() -> None:
     async with engine.connect() as connection:
         await connection.run_sync(do_run_migrations)
     await engine.dispose()
+    if not context.get_x_argument(as_dictionary=True).get("skip_checkpoints"):
+        # LangGraph's own tables, after (and outside) the Alembic transaction.
+        await ensure_checkpoint_tables(_database_url())
 
 
 def run_migrations_online() -> None:

@@ -22,7 +22,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from fieldops.ai.rag.embeddings import HashEmbedder
-from fieldops.core.config import EmbeddingProvider, Environment, Settings
+from fieldops.core.config import EmbeddingProvider, Environment, LLMProvider, Settings
 from fieldops.core.db import Database
 from fieldops.core.event_loop import loop_factory, run
 from fieldops.main import create_app
@@ -101,6 +101,8 @@ def settings(database_url: str) -> Settings:
         # Deterministic, download-free retrieval stack; quality is evaluated separately.
         embedding_provider=EmbeddingProvider.HASH,
         reranker_enabled=False,
+        # Never a real provider in tests, whatever the local .env says.
+        llm_provider=LLMProvider.FAKE,
     )
 
 

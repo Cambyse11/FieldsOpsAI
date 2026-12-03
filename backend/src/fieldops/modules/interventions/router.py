@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Path, status
+from fastapi import APIRouter, Depends, Header, Path, Request, status
 
 from fieldops.api.deps import SessionDep
 from fieldops.api.pagination import Page, PageParams, page_params
@@ -17,6 +17,17 @@ from fieldops.modules.interventions.schemas import (
 from fieldops.modules.users.models import User
 
 router = APIRouter(prefix="/interventions", tags=["interventions"])
+
+
+async def _wake_agent(request: Request, detail: InterventionDetail) -> None:
+    """A decision on an agent proposal resumes the run that waits for it (in background)."""
+    if detail.agent_run_id is None:
+        return
+    from fieldops.modules.agent.deps import get_run_manager
+
+    runs = await get_run_manager(request)
+    await runs.resume_after_decision(detail.agent_run_id)
+
 
 Reference = Annotated[str, Path(pattern=r"^INT-\d{4}-\d{4,6}$")]
 Reader = Annotated[User, Depends(require(Permission.INTERVENTIONS_READ))]
@@ -57,11 +68,12 @@ async def get_intervention(
 async def approve(
     reference: Reference,
     payload: DecisionRequest,
+    request: Request,
     user: Approver,
     session: SessionDep,
     idempotency_key: IdempotencyKey,
 ) -> InterventionDetail:
-    return await service.decide(
+    detail = await service.decide(
         session,
         reference,
         decision=ApprovalDecision.APPROVED,
@@ -69,17 +81,20 @@ async def approve(
         approver=user,
         idempotency_key=idempotency_key,
     )
+    await _wake_agent(request, detail)
+    return detail
 
 
 @router.post("/{reference}/reject", response_model=InterventionDetail)
 async def reject(
     reference: Reference,
     payload: DecisionRequest,
+    request: Request,
     user: Approver,
     session: SessionDep,
     idempotency_key: IdempotencyKey,
 ) -> InterventionDetail:
-    return await service.decide(
+    detail = await service.decide(
         session,
         reference,
         decision=ApprovalDecision.REJECTED,
@@ -87,3 +102,5 @@ async def reject(
         approver=user,
         idempotency_key=idempotency_key,
     )
+    await _wake_agent(request, detail)
+    return detail

@@ -1,5 +1,6 @@
 """FastAPI application factory."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -13,6 +14,7 @@ from fieldops.core.db import Database
 from fieldops.core.errors import register_error_handling
 from fieldops.core.logging import configure_logging
 from fieldops.core.rate_limit import SlidingWindowLimiter
+from fieldops.modules.agent.router import router as agent_router
 from fieldops.modules.documents.router import router as documents_router
 from fieldops.modules.equipment.router import router as equipment_router
 from fieldops.modules.incidents.router import router as incidents_router
@@ -29,6 +31,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
+        if getattr(app.state, "run_manager", None) is not None:
+            await app.state.run_manager.close()
         await app.state.db.dispose()
 
     is_dev = settings.environment is Environment.DEVELOPMENT
@@ -47,6 +51,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         "ip": SlidingWindowLimiter(limit=20, window_seconds=60),
         "account": SlidingWindowLimiter(limit=5, window_seconds=300),
     }
+    # Agent runs cost model tokens: bounded per user.
+    app.state.agent_limiter = SlidingWindowLimiter(
+        limit=settings.agent_runs_per_minute, window_seconds=60
+    )
+    app.state.run_manager_lock = asyncio.Lock()  # the run manager is created on first use
 
     app.add_middleware(CsrfHeaderMiddleware)
     register_error_handling(app)  # adds the request-id middleware last => outermost
@@ -60,6 +69,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         incidents_router,
         interventions_router,
         documents_router,
+        agent_router,
     ):
         api.include_router(router)
     app.include_router(api)

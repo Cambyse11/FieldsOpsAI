@@ -3,7 +3,7 @@
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import Depends, Request
+from fastapi import Depends, FastAPI, Request
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from fieldops.ai.rag.embeddings import Embedder, get_embedder
@@ -28,21 +28,29 @@ def get_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
     return db.session_factory
 
 
-def get_app_embedder(request: Request) -> Embedder:
+def app_embedder(app: FastAPI) -> Embedder:
     """Process-wide embedder, created on first use (loading a model takes seconds)."""
-    state = request.app.state
+    state = app.state
     if getattr(state, "embedder", None) is None:
         state.embedder = get_embedder(state.settings)
     embedder: Embedder = state.embedder
     return embedder
 
 
-def get_app_reranker(request: Request) -> Reranker | None:
-    state = request.app.state
+def app_reranker(app: FastAPI) -> Reranker | None:
+    state = app.state
     if not hasattr(state, "reranker"):
         state.reranker = get_reranker(state.settings)
     reranker: Reranker | None = state.reranker
     return reranker
+
+
+def get_app_embedder(request: Request) -> Embedder:
+    return app_embedder(request.app)
+
+
+def get_app_reranker(request: Request) -> Reranker | None:
+    return app_reranker(request.app)
 
 
 SettingsDep = Annotated[Settings, Depends(get_app_settings)]

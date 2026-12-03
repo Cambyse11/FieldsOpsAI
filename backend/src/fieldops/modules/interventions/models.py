@@ -21,7 +21,7 @@ class Intervention(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     reference: Mapped[str] = mapped_column(String(20), unique=True)
     incident_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("incidents.id"), index=True)
     equipment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("equipment.id"), index=True)
-    agent_run_id: Mapped[uuid.UUID | None]  # FK added with agent tables in Phase 3
+    agent_run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("agent_runs.id"), index=True)
     action_type: Mapped[ActionType] = mapped_column(pg_enum(ActionType, "intervention_action"))
     risk_level: Mapped[RiskLevel] = mapped_column(pg_enum(RiskLevel, "risk_level"))
     status: Mapped[InterventionStatus] = mapped_column(
