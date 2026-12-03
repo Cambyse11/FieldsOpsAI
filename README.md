@@ -68,22 +68,29 @@ Details: [architecture](docs/architecture.md) · [data model](docs/data-model.md
 
 ## Getting started (current state)
 
-Status: **Phase 1 — core application** (auth, RBAC, audit log, equipment / incident /
-intervention APIs, synthetic data). No AI features yet.
+Status: **Phase 2 — RAG engine** (document upload and versioning, ingestion scanning,
+local embeddings, hybrid search with reranking and citations, retrieval evaluation) on top
+of the Phase 1 core (auth, RBAC, audit log, equipment / incident / intervention APIs).
+No LLM generation yet (Phase 3).
 
-Prerequisites: [uv](https://docs.astral.sh/uv/) and PostgreSQL 18 (native install or the
-`db` service of `docker compose`).
+The database needs the `pgvector` extension: use the `db` service of `docker compose`
+(PostgreSQL 18 + pgvector). If a native PostgreSQL already uses port 5432, set
+`POSTGRES_PORT=5433` and point `DATABASE_URL` / `TEST_DATABASE_URL` at it.
+
+Prerequisites: [uv](https://docs.astral.sh/uv/) and a Docker-compatible runtime for the
+database (`docker compose up -d db`). The first seed downloads the local embedding and
+reranking models (about 150 MB, cached).
 
 ```bash
 cp .env.example .env          # set JWT_SECRET, POSTGRES_PASSWORD, DATABASE_URL,
                               # TEST_DATABASE_URL and SEED_USER_PASSWORD
-# Native PostgreSQL on Windows: create the role and both databases
-#   pwsh scripts/dev/create-local-db.ps1
+docker compose up -d db       # PostgreSQL 18 + pgvector; also creates fieldops_test
 cd backend
 uv sync
 uv run alembic upgrade head
 uv run python -m fieldops.synthetic.seed --seed 42      # add --reset to reload
 uv run pytest                 # integration tests use TEST_DATABASE_URL (*_test only)
+uv run python -m fieldops.evaluation.retrieval   # writes evals/reports/retrieval.md
 uv run python -m fieldops.serve --port 8000
 # → http://127.0.0.1:8000/api/docs
 ```

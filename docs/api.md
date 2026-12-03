@@ -1,8 +1,9 @@
 # API Contracts
 
-> Status: **Phase 1**. Implemented: health, auth, users (list/create/update), equipment
-> (list, detail, telemetry, incidents), incidents (list/create/detail/update), interventions
-> (list/propose/detail/approve/reject). Rows marked *(planned)* land in later phases. The
+> Status: **Phase 2**. Implemented: health, auth, users (list/create/update), equipment
+> (list, detail, telemetry, incidents, documents), incidents (list/create/detail/update),
+> interventions (list/propose/detail/approve/reject), documents (list, upload, versions,
+> archive) and hybrid search. Rows marked *(planned)* land in later phases. The
 > OpenAPI schema served at `/api/docs` is the authoritative contract for what exists; this
 > document records intent and conventions.
 
@@ -54,7 +55,7 @@ Permissions below use the names defined in [security.md](security.md).
 | GET | `/equipment/{tag}` | `equipment:read` |
 | GET | `/equipment/{tag}/telemetry?metric=&from=&to=` | `equipment:read` |
 | GET | `/equipment/{tag}/incidents` | `incidents:read` |
-| GET | `/equipment/{tag}/documents` | `documents:read` *(planned, Phase 2)* |
+| GET | `/equipment/{tag}/documents` | `documents:read` (documents mentioning the model) |
 
 ### Incidents
 | Method | Path | Permission |
@@ -65,16 +66,20 @@ Permissions below use the names defined in [security.md](security.md).
 | PATCH | `/incidents/{reference}` | `incidents:update` (status transitions validated server-side) |
 | POST | `/incidents/{reference}/diagnose` | *(planned, Phase 3)* `agent:run` — starts an agent run pre-filled with the incident |
 
-### Documents / Knowledge base *(planned, Phase 2)*
-| Method | Path | Permission |
-|---|---|---|
-| GET | `/documents?type=&model=&status=` | `documents:read` (filtered by clearance) |
-| POST | `/documents` (multipart) | `documents:upload` |
-| GET | `/documents/{id}` | `documents:read` |
-| POST | `/documents/{id}/versions` (multipart) | `documents:upload` |
-| GET | `/documents/{id}/versions` | `documents:read` |
-| POST | `/documents/{id}/archive` | `documents:manage` |
-| POST | `/search` | `documents:read` — hybrid search; returns chunks with scores and citations |
+### Documents / Knowledge base
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/documents?type=&model=` | `documents:read` | Filtered by clearance; archived excluded |
+| POST | `/documents` (multipart: `file`, `title`, `doc_type`, `classification`, `reference`) | `documents:upload` | `202`: validated now, ingested in the background; poll the detail until `READY`/`FAILED`. Classification cannot exceed the uploader's clearance |
+| GET | `/documents/{id}` | `documents:read` | Includes every version (status, chunk and flagged-chunk counts); `404` above clearance |
+| POST | `/documents/{id}/versions` (multipart: `file`) | `documents:upload` | Becomes active once ingested; identical file ⇒ `409` |
+| POST | `/documents/{id}/archive` | `documents:manage` | `204`, idempotent; archived documents leave search |
+| POST | `/search` | `documents:read` | Body `{query, top_k≤20, doc_types?, model_code?, mode?}`; hits carry the passage, a citation (document, version, page, section) and per-stage ranks/scores |
+
+Uploads: `.pdf`, `.md`, `.txt`; content must match the extension (PDF magic bytes, UTF-8
+text); size ≤ `MAX_UPLOAD_BYTES` (10 MB); PDFs ≤ 300 pages, not encrypted, with a text
+layer (no OCR). `mode` defaults to `hybrid_rerank`; `dense`, `keyword` and `hybrid` exist
+for evaluation and debugging. Searches are audited (query text truncated to 200 chars).
 
 ### Conversations & agent runs *(planned, Phase 3)*
 | Method | Path | Permission | Notes |

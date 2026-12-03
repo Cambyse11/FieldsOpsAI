@@ -127,11 +127,12 @@ fieldops-ai/
 │   │   │   └── analytics/
 │   │   ├── ai/
 │   │   │   ├── providers/        # base.py anthropic.py openai.py mistral.py registry.py pricing.py
-│   │   │   ├── rag/              # parsers/ chunking.py embeddings.py retrieval.py rerank.py citations.py
+│   │   │   ├── rag/              # parsing.py chunking.py scanning.py embeddings.py ranking.py
 │   │   │   ├── tools/            # registry.py + one file per tool family
 │   │   │   ├── agent/            # state.py graph.py nodes/ routing.py confidence.py prompts/
 │   │   │   └── guardrails/       # untrusted-content wrapping, output validation
-│   │   ├── synthetic/            # failure-mode catalog + deterministic dataset generator
+│   │   ├── synthetic/            # catalog, dataset generator, corpus generator, seed
+│   │   ├── evaluation/           # runners (retrieval now), linted and type-checked with the app
 │   │   ├── gateway/              # FieldGateway protocol + SimulatedFieldGateway
 │   │   ├── mcp_server/           # server.py, identity mapping
 │   │   └── observability/
@@ -143,7 +144,7 @@ fieldops-ai/
 │   ├── corpus/                   # generated technical documents (Phase 2)
 ├── evals/
 │   ├── scenarios/                # YAML scenarios (input, expected tools, expected policy)
-│   ├── runners/                  # rag_eval.py agent_eval.py perf_eval.py
+│   ├── datasets/                 # gold labels (retrieval_gold.json)
 │   └── reports/                  # generated, committed benchmark reports
 ├── docs/
 │   ├── architecture.md  data-model.md  api.md  security.md  evaluation.md

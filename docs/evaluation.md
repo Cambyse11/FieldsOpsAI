@@ -36,6 +36,19 @@ Because the corpus is generated with known relationships, **retrieval metrics ca
 computed deterministically** against gold labels — no LLM judge needed for them. This is a
 deliberate advantage of building our own synthetic dataset.
 
+**Implemented (Phase 2):** `evals/datasets/retrieval_gold.json` holds hand-written queries
+(paraphrased field language, error codes, procedure questions), each with gold targets at
+*document + section* level so labels survive chunking changes. A unit test checks every
+target exists in the corpus. `uv run python -m fieldops.evaluation.retrieval` runs each query
+through `dense`, `keyword`, `hybrid` (RRF) and `hybrid_rerank` on the seeded database and
+writes `evals/reports/retrieval.{json,md}` with Hit@1, Hit@5, Recall@5, Precision@5, MRR@10,
+latency p50/p95, the misses per mode, and a permission check (restricted targets must never
+reach an INTERNAL-clearance user). The report records git SHA, models and parameters.
+
+Bias to keep in mind: the same person wrote the corpus and the queries, and the corpus is
+small (32 documents). Scores are useful to compare pipeline variants, not as an absolute
+quality claim.
+
 ### Agent
 | Metric | Definition |
 |---|---|
