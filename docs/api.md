@@ -94,6 +94,7 @@ for evaluation and debugging. Searches are audited (query text truncated to 200 
 | GET | `/conversations` | `agent:run` | Own conversations only |
 | GET | `/conversations/{id}` | `agent:run` | Own only (others ⇒ `404`); includes the conversation's runs |
 | POST | `/conversations/{id}/messages` | `agent:run` | Starts a run; returns an SSE stream |
+| GET | `/agent-runs?status=` | `agent:run` | Paginated, newest first: own runs, every user's with `observability:read`; adds user e-mail, tokens and estimated cost |
 | GET | `/agent-runs/{id}` | owner or `observability:read` | Status, outcome, pending interrupt, report, per-node steps, tokens, estimated cost |
 | GET | `/agent-runs/{id}/events` | owner or `observability:read` | SSE stream of the segment currently executing (e.g. after an approval resumed the run) |
 | POST | `/agent-runs/{id}/input` | owner (others ⇒ `403`) | Answers a clarification interrupt; `409` if the run is not waiting for input |
@@ -110,7 +111,7 @@ SSE event types: `run.started`, `node.completed`, `tool.called`, `tool.result`,
 ### Interventions & approvals
 | Method | Path | Permission | Notes |
 |---|---|---|---|
-| GET | `/interventions?status=` | `interventions:read` | |
+| GET | `/interventions?status=` | `interventions:read` | Each item carries `viewer: {can_decide, reason}` for the caller (`missing_permission`, `risk_too_high_for_role`, `requester_cannot_approve`); also on the detail |
 | GET | `/interventions/{reference}` | `interventions:read` | Includes proposal + evidence |
 | POST | `/interventions` | `interventions:propose` | Manual proposal |
 | POST | `/interventions/{reference}/approve` | `interventions:approve` + risk-level rule + requester ≠ approver | `Idempotency-Key` required; resumes the agent run that proposed it (follow with `GET /agent-runs/{id}/events`) |
@@ -122,7 +123,7 @@ SSE event types: `run.started`, `node.completed`, `tool.called`, `tool.result`,
 |---|---|---|
 | GET | `/analytics/overview` | `analytics:read` |
 | GET | `/analytics/incident-trends?bucket=week` | `analytics:read` |
-| GET | `/observability/agent-runs?status=&from=&to=` | `observability:read` |
+| GET | `/observability/agent-runs?status=&from=&to=` | `observability:read` *(today: `GET /agent-runs` above, no date filter)* |
 | GET | `/observability/metrics` (tokens, cost, latency p50/p95, tool failure rate, approval rate) | `observability:read` |
 | GET | `/evaluations` / `/evaluations/{id}` | `observability:read` |
 | GET | `/audit-logs?actor=&action=&from=&to=` | `audit:read` |

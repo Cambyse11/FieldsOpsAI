@@ -4,11 +4,13 @@
 field and maintenance teams diagnose equipment incidents from evidence, prepare
 interventions, and execute them only after human approval.
 
-> **Project status: Phase 4 — MCP server (backend only).**
+> **Project status: Phase 5 — web application.**
 > Working today: the core API (auth, RBAC, audit, equipment / incidents / interventions),
-> the RAG engine, the LangGraph diagnostic agent with human approval (served over SSE), and
-> an MCP server on the same tool registry. There is no frontend yet. Nothing below is claimed as working unless this banner says
-> so. See the [roadmap](docs/roadmap.md).
+> the RAG engine, the LangGraph diagnostic agent with human approval (served over SSE), an
+> MCP server on the same tool registry, and the Next.js web app (dashboard, assistant,
+> incidents, equipment, knowledge base, approval center, observability, API tokens).
+> Nothing below is claimed as working unless this banner says so. See the
+> [roadmap](docs/roadmap.md).
 
 ## The business problem
 
@@ -64,7 +66,7 @@ Details: [architecture](docs/architecture.md) · [data model](docs/data-model.md
 | Tools interop | Official MCP Python SDK | Same permissioned tools for external AI clients |
 | Observability | OpenTelemetry, Langfuse (optional), in-app metrics | ([ADR-0008](docs/decisions/0008-observability.md)) |
 | Evaluation | Pytest, Ragas, custom scenario suite | Measured quality, regression gates |
-| Frontend | Next.js, TypeScript, Tailwind, shadcn/ui, TanStack Query, Recharts, Zod | Phase 5 |
+| Frontend | Next.js 16, TypeScript, Tailwind 4, shadcn/ui, TanStack Query, Recharts, Zod | Same-origin `/api` proxy keeps session cookies first-party ([frontend/README](frontend/README.md)) |
 | Delivery | Docker Compose, GitHub Actions, uv | Reproducible locally and in CI |
 
 ## Getting started (current state)
@@ -138,6 +140,17 @@ A desktop client entry (for example in Claude Desktop's `claude_desktop_config.j
 Exposed tools: `search_documentation`, `get_equipment`, `search_incident_history`,
 `get_intervention` and `prepare_intervention_request` (creates a draft that a qualified user
 must approve in FieldOps; nothing is executed over MCP).
+
+### Web application
+
+```bash
+cd frontend
+npm ci
+npm run dev                   # http://localhost:3000, proxies /api to BACKEND_URL
+                              # (default http://127.0.0.1:8000)
+```
+
+Sign in with a seeded demo user. Details, tests and the E2E suite: [frontend/README](frontend/README.md).
 
 Docker: `docker compose up --build` starts the database and the API. Migrations and the
 seed are not run automatically yet (Phase 7).

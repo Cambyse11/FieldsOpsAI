@@ -5,7 +5,7 @@ and a review before the next phase starts.
 
 ## Phases
 
-Current status: Phases 0–3 done, Phase 4 done (pending review). Each phase ends with a
+Current status: Phases 0–4 done, Phase 5 done (pending review). Each phase ends with a
 report of what was implemented, tested, left incomplete and its known limitations.
 
 | Phase | Scope | Exit criteria |
@@ -33,4 +33,4 @@ report of what was implemented, tested, left incomplete and its known limitation
 | R7 | **Local reranker / embedder footprint** (model downloads, CPU latency) | Slow first run, large image | ONNX models via FastEmbed (no PyTorch); cached volume; API alternative |
 | R8 | **Cost of real-provider runs** | Budget | Fast model for classification, token budgets per run, cost estimate tracked per run |
 | R9 | **Local environment** (see Phase 0 report) | Cannot run checks locally | Install uv + container runtime; CI as second line |
-| R10 | **Next.js / TypeScript major versions very recent** (Next 16, TS 7) | Tooling incompatibilities | Verify compatibility at Phase 5; pin to the latest version pair officially supported together |
+| R10 | **Next.js / TypeScript major versions very recent** (Next 16, TS 7) | Tooling incompatibilities | Verify compatibility at Phase 5; pin to the latest version pair officially supported together. *Phase 5: Next 16.4.6 + TypeScript 6.0.3 (eslint-config-next 16.5 requires TS < 6.1); ESLint 9.39 because the Next plugins do not declare ESLint 10 yet* |
