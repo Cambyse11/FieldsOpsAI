@@ -208,3 +208,24 @@ def test_seeded_pending_interventions_are_listed(client: TestClient) -> None:
     body = client.get("/api/v1/interventions", params={"status": "PENDING_APPROVAL"}).json()
 
     assert body["total"] >= 3
+
+
+def test_viewer_rights_match_the_approval_rule(client: TestClient) -> None:
+    """The per-viewer `can_decide` flag the UI uses agrees with what approve enforces."""
+    login(client, TECHNICIAN)
+    reference = _propose(client, _open_incident(client), "FIRMWARE_ROLLBACK")  # HIGH risk
+
+    def viewer() -> dict[str, object]:
+        detail = client.get(f"/api/v1/interventions/{reference}").json()
+        listed = client.get("/api/v1/interventions", params={"limit": 5})  # newest first
+        item = next(i for i in listed.json()["items"] if i["reference"] == reference)
+        assert item["viewer"] == detail["viewer"]
+        return dict(detail["viewer"])
+
+    assert viewer() == {"can_decide": False, "reason": "missing_permission"}  # requester
+    login(client, ENGINEER)
+    assert viewer() == {"can_decide": False, "reason": "risk_too_high_for_role"}
+    login(client, ADMIN)
+    assert viewer() == {"can_decide": True, "reason": None}
+    assert _decide(client, reference, "approve").status_code == 200
+    assert viewer() == {"can_decide": False, "reason": None}  # no longer pending

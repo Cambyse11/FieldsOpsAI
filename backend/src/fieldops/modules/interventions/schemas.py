@@ -4,6 +4,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from fieldops.auth.permissions import ApprovalDenial
 from fieldops.modules.interventions.enums import (
     ActionType,
     ApprovalDecision,
@@ -19,6 +20,17 @@ class ApprovalOut(BaseModel):
     decided_at: datetime
 
 
+class ViewerRights(BaseModel):
+    """What the current user may do with this intervention (computed per request).
+
+    The server enforces the same rule on approve/reject; this only lets clients hide
+    actions that would be refused.
+    """
+
+    can_decide: bool
+    reason: ApprovalDenial | None = None  # why not, when the intervention is pending
+
+
 class InterventionSummary(BaseModel):
     reference: str
     incident_reference: str
@@ -27,6 +39,8 @@ class InterventionSummary(BaseModel):
     risk_level: RiskLevel
     status: InterventionStatus
     requested_at: datetime
+    requested_by_id: uuid.UUID
+    viewer: ViewerRights | None = None
 
 
 class InterventionDetail(InterventionSummary):

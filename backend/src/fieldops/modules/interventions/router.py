@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Header, Path, Request, status
 from fieldops.api.deps import SessionDep
 from fieldops.api.pagination import Page, PageParams, page_params
 from fieldops.auth.dependencies import require
-from fieldops.auth.permissions import Permission
+from fieldops.auth.permissions import Permission, check_approval
 from fieldops.modules.interventions import service
 from fieldops.modules.interventions.enums import ApprovalDecision, InterventionStatus
 from fieldops.modules.interventions.schemas import (
@@ -13,6 +13,7 @@ from fieldops.modules.interventions.schemas import (
     InterventionCreate,
     InterventionDetail,
     InterventionSummary,
+    ViewerRights,
 )
 from fieldops.modules.users.models import User
 
@@ -29,6 +30,20 @@ async def _wake_agent(request: Request, detail: InterventionDetail) -> None:
     await runs.resume_after_decision(detail.agent_run_id)
 
 
+def _with_viewer[T: InterventionSummary](item: T, user: User) -> T:
+    if item.status is not InterventionStatus.PENDING_APPROVAL:
+        item.viewer = ViewerRights(can_decide=False)
+        return item
+    denial = check_approval(
+        approver_id=user.id,
+        approver_role=user.role,
+        requester_id=item.requested_by_id,
+        risk_level=item.risk_level,
+    )
+    item.viewer = ViewerRights(can_decide=denial is None, reason=denial)
+    return item
+
+
 Reference = Annotated[str, Path(pattern=r"^INT-\d{4}-\d{4,6}$")]
 Reader = Annotated[User, Depends(require(Permission.INTERVENTIONS_READ))]
 Approver = Annotated[User, Depends(require(Permission.INTERVENTIONS_APPROVE))]
@@ -40,12 +55,14 @@ IdempotencyKey = Annotated[
 
 @router.get("", response_model=Page[InterventionSummary])
 async def list_interventions(
-    _: Reader,
+    user: Reader,
     session: SessionDep,
     page: Annotated[PageParams, Depends(page_params)],
     status: InterventionStatus | None = None,
 ) -> Page[InterventionSummary]:
-    return await service.list_interventions(session, page, status=status)
+    result = await service.list_interventions(session, page, status=status)
+    result.items = [_with_viewer(item, user) for item in result.items]
+    return result
 
 
 @router.post("", response_model=InterventionDetail, status_code=status.HTTP_201_CREATED)
@@ -59,9 +76,9 @@ async def propose_intervention(
 
 @router.get("/{reference}", response_model=InterventionDetail)
 async def get_intervention(
-    reference: Reference, _: Reader, session: SessionDep
+    reference: Reference, user: Reader, session: SessionDep
 ) -> InterventionDetail:
-    return await service.get_detail(session, reference)
+    return _with_viewer(await service.get_detail(session, reference), user)
 
 
 @router.post("/{reference}/approve", response_model=InterventionDetail)

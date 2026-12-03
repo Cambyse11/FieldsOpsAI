@@ -42,6 +42,13 @@ class AgentRunSummary(BaseModel):
     completed_at: datetime | None
 
 
+class AgentRunListItem(AgentRunSummary):
+    user_email: str
+    input_tokens: int
+    output_tokens: int
+    estimated_cost_usd: float | None
+
+
 class AgentStepOut(BaseModel):
     sequence: int
     node: str

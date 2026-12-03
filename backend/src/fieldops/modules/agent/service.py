@@ -7,14 +7,16 @@ identifiers cannot be probed.
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from fieldops.api.pagination import Page, PageParams
 from fieldops.auth.permissions import Permission, has_permission
 from fieldops.core.errors import NotFoundError
-from fieldops.modules.agent.models import AgentRun, AgentStep, Conversation
+from fieldops.modules.agent.models import AgentRun, AgentStep, Conversation, RunStatus
 from fieldops.modules.agent.schemas import (
     AgentRunDetail,
+    AgentRunListItem,
     AgentRunSummary,
     AgentStepOut,
     ConversationDetail,
@@ -87,6 +89,34 @@ async def get_conversation(
     return ConversationDetail(
         **_conversation_out(conversation).model_dump(), runs=[_run_summary(r) for r in runs]
     )
+
+
+async def list_runs(
+    session: AsyncSession, user: User, page: PageParams, *, status: RunStatus | None = None
+) -> Page[AgentRunListItem]:
+    """Own runs, or every run for holders of `observability:read`; newest first."""
+    stmt = select(AgentRun, User.email).join(User, AgentRun.user_id == User.id)
+    if not has_permission(user.role, Permission.OBSERVABILITY_READ):
+        stmt = stmt.where(AgentRun.user_id == user.id)
+    if status is not None:
+        stmt = stmt.where(AgentRun.status == status)
+    total = await session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    rows = await session.execute(
+        stmt.order_by(AgentRun.started_at.desc()).limit(page.limit).offset(page.offset)
+    )
+    items = [
+        AgentRunListItem(
+            **_run_summary(run).model_dump(),
+            user_email=email,
+            input_tokens=run.input_tokens,
+            output_tokens=run.output_tokens,
+            estimated_cost_usd=float(run.estimated_cost_usd)
+            if run.estimated_cost_usd is not None
+            else None,
+        )
+        for run, email in rows
+    ]
+    return Page(items=items, total=total, limit=page.limit, offset=page.offset)
 
 
 async def get_visible_run(session: AsyncSession, user: User, run_id: uuid.UUID) -> AgentRun:

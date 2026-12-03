@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fieldops.core.config import Settings
-from tests.integration.conftest import ADMIN, ENGINEER, TECHNICIAN, login
+from tests.integration.conftest import ADMIN, ENGINEER, ENGINEER_2, TECHNICIAN, login
 from tests.integration.test_agent_graph import SCENARIO, _close_incident, _run
 
 
@@ -147,3 +147,25 @@ def test_agent_endpoints_require_authentication(client: TestClient) -> None:
 def test_diagnose_unknown_incident_is_404(client: TestClient) -> None:
     login(client, TECHNICIAN)
     assert client.post("/api/v1/incidents/INC-2026-9999/diagnose", json={}).status_code == 404
+
+
+def test_run_list_is_scoped_by_visibility(client: TestClient) -> None:
+    login(client, TECHNICIAN)
+    conversation = client.post("/api/v1/conversations", json={}).json()
+    stream = events(
+        client.post(
+            f"/api/v1/conversations/{conversation['id']}/messages",
+            json={"content": "Write me a poem about the sea."},
+        ).text
+    )
+    run_id = stream[0][1]["run_id"]
+
+    own = client.get("/api/v1/agent-runs", params={"limit": 100}).json()
+    assert run_id in [r["id"] for r in own["items"]]
+    assert {r["user_email"] for r in own["items"]} == {TECHNICIAN}
+
+    login(client, ENGINEER_2)  # observability:read, did not start the run
+    everyone = client.get("/api/v1/agent-runs", params={"status": "COMPLETED", "limit": 100})
+    item = next(r for r in everyone.json()["items"] if r["id"] == run_id)
+    assert item["outcome"] == "OUT_OF_SCOPE"
+    assert item["estimated_cost_usd"] is None

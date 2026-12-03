@@ -57,6 +57,7 @@ def _to_summary(intervention: Intervention, incident_ref: str, tag: str) -> Inte
         risk_level=intervention.risk_level,
         status=intervention.status,
         requested_at=intervention.requested_at,
+        requested_by_id=intervention.requested_by_id,
     )
 
 

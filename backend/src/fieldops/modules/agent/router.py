@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, Path, Request, status
 from fastapi.responses import StreamingResponse
 
 from fieldops.api.deps import SessionDep
+from fieldops.api.pagination import Page, PageParams, page_params
 from fieldops.auth.dependencies import require
 from fieldops.auth.permissions import Permission, has_permission
 from fieldops.core.errors import PermissionDeniedError, RateLimitedError
@@ -26,6 +27,7 @@ from fieldops.modules.agent.models import RunStatus
 from fieldops.modules.agent.runner import Event, RunManager
 from fieldops.modules.agent.schemas import (
     AgentRunDetail,
+    AgentRunListItem,
     ConversationCreate,
     ConversationDetail,
     ConversationOut,
@@ -130,6 +132,17 @@ async def diagnose_incident(
     if payload.note:
         text += f"\nEngineer note: {payload.note}"
     return await _start(runs, user, text, incident_reference=incident.reference)
+
+
+@router.get("/agent-runs", response_model=Page[AgentRunListItem])
+async def list_runs(
+    user: AgentUser,
+    session: SessionDep,
+    page: Annotated[PageParams, Depends(page_params)],
+    status: RunStatus | None = None,
+) -> Page[AgentRunListItem]:
+    """Own runs; every user's runs with `observability:read`."""
+    return await service.list_runs(session, user, page, status=status)
 
 
 @router.get("/agent-runs/{run_id}", response_model=AgentRunDetail)
