@@ -5,6 +5,7 @@
 - Refuses to run when ENVIRONMENT=production.
 - Demo users get the password from SEED_USER_PASSWORD (never hard-coded).
 - Ground-truth failure modes are *not* written to the database (see schemas.py).
+- The technical corpus is uploaded and ingested (chunked + embedded) like any upload.
 - `--reset` truncates application tables first; without it, seeding a non-empty
   database is refused instead of mixing datasets.
 """
@@ -15,8 +16,10 @@ import sys
 from datetime import UTC, datetime
 
 from sqlalchemy import func, insert, select, text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from fieldops.ai.rag.embeddings import Embedder, get_embedder
+from fieldops.auth.permissions import Role
 from fieldops.core.config import Environment, Settings, get_settings
 from fieldops.core.db import Database
 from fieldops.core.event_loop import run
@@ -32,6 +35,10 @@ from fieldops.models import (
     TelemetryReading,
     User,
 )
+from fieldops.modules.audit.models import ActorType
+from fieldops.modules.documents import service as document_service
+from fieldops.modules.documents.enums import IngestionStatus
+from fieldops.synthetic.corpus import generate_corpus
 from fieldops.synthetic.generator import generate_dataset
 from fieldops.synthetic.schemas import SyntheticDataset
 
@@ -155,6 +162,43 @@ async def load_dataset(session: AsyncSession, data: SyntheticDataset, password: 
     )
 
 
+async def load_corpus(
+    session_factory: async_sessionmaker[AsyncSession],
+    embedder: Embedder,
+    uploader_email: str,
+    max_bytes: int,
+) -> int:
+    """Upload every corpus document as the given user, then ingest them (chunk + embed)."""
+    async with session_factory() as session:
+        uploader = await session.scalar(select(User).where(User.email == uploader_email))
+        if uploader is None:
+            raise SystemExit(f"Corpus uploader {uploader_email} does not exist.")
+        version_ids = []
+        for document in generate_corpus():
+            _, version = await document_service.create_document(
+                session,
+                uploader,
+                title=document.title,
+                doc_type=document.doc_type,
+                classification=document.classification,
+                upload=document_service.UploadedFile(
+                    document.filename, document.body.encode("utf-8")
+                ),
+                max_bytes=max_bytes,
+                reference=document.key,
+                actor_type=ActorType.SYSTEM,
+            )
+            version_ids.append(version.id)
+        await session.commit()
+    statuses = [
+        await document_service.ingest_version(session_factory, embedder, version_id)
+        for version_id in version_ids
+    ]
+    if any(status is not IngestionStatus.READY for status in statuses):
+        raise SystemExit("Corpus ingestion failed; see logs.")
+    return len(version_ids)
+
+
 async def seed(settings: Settings, *, seed_value: int, reset: bool, password: str) -> None:
     if settings.environment is Environment.PRODUCTION:
         raise SystemExit("Refusing to load synthetic data with ENVIRONMENT=production.")
@@ -168,9 +212,14 @@ async def seed(settings: Settings, *, seed_value: int, reset: bool, password: st
             data = generate_dataset(seed_value, reference_time=datetime.now(UTC))
             await load_dataset(session, data, password)
             await session.commit()
+        admin = next(u.email for u in data.users if u.role is Role.ADMIN)
+        documents = await load_corpus(
+            db.session_factory, get_embedder(settings), admin, settings.max_upload_bytes
+        )
         print(
             f"Seeded {len(data.equipment)} equipment, {len(data.incidents)} incidents, "
-            f"{len(data.interventions)} interventions, {len(data.telemetry)} telemetry readings "
+            f"{len(data.interventions)} interventions, {len(data.telemetry)} telemetry readings, "
+            f"{documents} documents "
             f"(seed={seed_value}, reference_time={data.reference_time.isoformat()})."
         )
     finally:
