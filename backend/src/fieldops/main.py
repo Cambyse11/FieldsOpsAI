@@ -13,6 +13,7 @@ from fieldops.core.db import Database
 from fieldops.core.errors import register_error_handling
 from fieldops.core.logging import configure_logging
 from fieldops.core.rate_limit import SlidingWindowLimiter
+from fieldops.modules.documents.router import router as documents_router
 from fieldops.modules.equipment.router import router as equipment_router
 from fieldops.modules.incidents.router import router as incidents_router
 from fieldops.modules.interventions.router import router as interventions_router
@@ -58,6 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         equipment_router,
         incidents_router,
         interventions_router,
+        documents_router,
     ):
         api.include_router(router)
     app.include_router(api)

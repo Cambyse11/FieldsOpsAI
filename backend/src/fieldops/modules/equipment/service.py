@@ -85,6 +85,17 @@ async def get_by_tag(session: AsyncSession, tag: str) -> Equipment:
     return equipment
 
 
+async def get_model_code(session: AsyncSession, tag: str) -> str:
+    code = await session.scalar(
+        select(EquipmentModel.code)
+        .join(Equipment, Equipment.model_id == EquipmentModel.id)
+        .where(Equipment.tag == tag)
+    )
+    if code is None:
+        raise NotFoundError(f"Equipment {tag} does not exist.")
+    return code
+
+
 async def get_detail(session: AsyncSession, tag: str) -> EquipmentDetail:
     row = (await session.execute(_summary_query().where(Equipment.tag == tag))).first()
     if row is None:

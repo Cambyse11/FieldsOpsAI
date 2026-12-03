@@ -1,5 +1,5 @@
 # Local development / demo stack.
-# Phase 0: database + backend skeleton. Frontend is added in Phase 5,
+# Database (PostgreSQL 18 + pgvector) and backend API. Frontend is added in Phase 5,
 # an optional "observability" profile (self-hosted Langfuse) in Phase 6.
 name: fieldops
 
@@ -13,6 +13,8 @@ services:
     volumes:
       # PostgreSQL 18 images expect the volume at /var/lib/postgresql (not .../data).
       - db-data:/var/lib/postgresql
+      # First start only: creates fieldops_test and enables pgvector.
+      - ./scripts/db/init:/docker-entrypoint-initdb.d:ro
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"  # localhost only
     healthcheck:

@@ -6,6 +6,8 @@ from fieldops.api.deps import SessionDep
 from fieldops.api.pagination import Page, PageParams, page_params
 from fieldops.auth.dependencies import require
 from fieldops.auth.permissions import Permission
+from fieldops.modules.documents import service as document_service
+from fieldops.modules.documents.schemas import DocumentSummary
 from fieldops.modules.equipment import service
 from fieldops.modules.equipment.enums import EquipmentCategory, EquipmentStatus
 from fieldops.modules.equipment.schemas import EquipmentDetail, EquipmentSummary, TelemetrySeries
@@ -59,3 +61,15 @@ async def get_equipment_incidents(
 ) -> Page[IncidentSummary]:
     await service.get_by_tag(session, tag)  # 404 for unknown equipment
     return await incident_service.list_incidents(session, page, equipment_tag=tag)
+
+
+@router.get("/{tag}/documents", response_model=Page[DocumentSummary])
+async def get_equipment_documents(
+    tag: Tag,
+    user: Annotated[User, Depends(require(Permission.DOCUMENTS_READ))],
+    session: SessionDep,
+    page: Annotated[PageParams, Depends(page_params)],
+) -> Page[DocumentSummary]:
+    """Documents mentioning this equipment's model, filtered by the caller's clearance."""
+    model_code = await service.get_model_code(session, tag)
+    return await document_service.list_documents(session, user, page, model_code=model_code)
