@@ -60,6 +60,12 @@ class ConflictError(DomainError):
     title = "Conflict with current state"
 
 
+class InvalidInputError(DomainError):
+    status_code = 422
+    slug = "invalid-input"
+    title = "Invalid input"
+
+
 class RateLimitedError(DomainError):
     status_code = 429
     slug = "rate-limited"

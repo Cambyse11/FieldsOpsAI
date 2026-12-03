@@ -13,6 +13,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 _INSECURE_DEV_SECRET = "dev-only-insecure-secret-change-me"  # noqa: S105 - explicit dev placeholder
 
 
+class EmbeddingProvider(StrEnum):
+    LOCAL = "local"  # FastEmbed ONNX models on CPU (default, no API key)
+    HASH = "hash"  # deterministic, dependency-free; tests and offline smoke runs only
+
+
 class Environment(StrEnum):
     DEVELOPMENT = "development"
     TEST = "test"
@@ -22,7 +27,10 @@ class Environment(StrEnum):
 class Settings(BaseSettings):
     # Repository-root .env first, then backend/.env (later files override earlier ones).
     model_config = SettingsConfigDict(
-        env_file=("../.env", ".env"), env_file_encoding="utf-8", extra="ignore"
+        env_file=("../.env", ".env"),
+        env_file_encoding="utf-8",
+        env_ignore_empty=True,  # `KEY=` in .env means "use the default"
+        extra="ignore",
     )
 
     app_name: str = "FieldOps AI"
@@ -41,6 +49,18 @@ class Settings(BaseSettings):
     jwt_audience: str = "fieldops-api"
     access_token_ttl_minutes: int = Field(default=15, ge=1, le=60)
     refresh_token_ttl_days: int = Field(default=7, ge=1, le=30)
+
+    # Retrieval (ADR-0007). Changing the embedding model or dimension needs a re-embedding
+    # job; the dimension is part of the database schema.
+    embedding_provider: EmbeddingProvider = EmbeddingProvider.LOCAL
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
+    reranker_enabled: bool = True
+    reranker_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
+    model_cache_dir: str | None = None  # FastEmbed default cache when unset
+    # Pre-downloaded model folders (offline or filtered networks): when set, no download.
+    embedding_model_path: str | None = None
+    reranker_model_path: str | None = None
+    max_upload_bytes: int = Field(default=10 * 1024 * 1024, ge=1024, le=50 * 1024 * 1024)
 
     @model_validator(mode="after")
     def _reject_insecure_defaults(self) -> Settings:
