@@ -18,6 +18,13 @@ class EmbeddingProvider(StrEnum):
     HASH = "hash"  # deterministic, dependency-free; tests and offline smoke runs only
 
 
+class LLMProvider(StrEnum):
+    ANTHROPIC = "anthropic"
+    OPENAI = "openai"
+    MISTRAL = "mistral"
+    FAKE = "fake"
+
+
 class Environment(StrEnum):
     DEVELOPMENT = "development"
     TEST = "test"
@@ -61,6 +68,28 @@ class Settings(BaseSettings):
     embedding_model_path: str | None = None
     reranker_model_path: str | None = None
     max_upload_bytes: int = Field(default=10 * 1024 * 1024, ge=1024, le=50 * 1024 * 1024)
+
+    # LLM (ADR-0004). Model IDs are configuration, never code. `fake` = deterministic,
+    # offline, rule-based client for tests and key-less demos (labelled as such in reports).
+    llm_provider: LLMProvider = LLMProvider.FAKE
+    llm_model: str = ""
+    llm_fast_model: str = ""
+    anthropic_api_key: SecretStr | None = None
+    openai_api_key: SecretStr | None = None
+    mistral_api_key: SecretStr | None = None
+    llm_timeout_seconds: float = Field(default=60, ge=5, le=300)
+    llm_max_output_tokens: int = Field(default=2048, ge=256, le=16_000)
+    # Cost estimates only when prices are configured (USD per million tokens, per role).
+    llm_price_input_per_mtok: float | None = Field(default=None, ge=0)
+    llm_price_output_per_mtok: float | None = Field(default=None, ge=0)
+    llm_fast_price_input_per_mtok: float | None = Field(default=None, ge=0)
+    llm_fast_price_output_per_mtok: float | None = Field(default=None, ge=0)
+
+    # Agent budgets and approvals (docs/security.md §6-7).
+    agent_max_analysis_rounds: int = Field(default=3, ge=1, le=5)
+    agent_max_tool_calls: int = Field(default=12, ge=3, le=30)
+    intervention_expiry_hours: int = Field(default=24, ge=1, le=168)
+    agent_runs_per_minute: int = Field(default=10, ge=1, le=120)
 
     @model_validator(mode="after")
     def _reject_insecure_defaults(self) -> Settings:
