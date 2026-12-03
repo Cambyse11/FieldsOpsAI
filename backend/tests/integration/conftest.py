@@ -21,12 +21,13 @@ from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from fieldops.core.config import Environment, Settings
+from fieldops.ai.rag.embeddings import HashEmbedder
+from fieldops.core.config import EmbeddingProvider, Environment, Settings
 from fieldops.core.db import Database
 from fieldops.core.event_loop import loop_factory, run
 from fieldops.main import create_app
 from fieldops.synthetic.generator import generate_dataset
-from fieldops.synthetic.seed import load_dataset
+from fieldops.synthetic.seed import load_corpus, load_dataset
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 TEST_PASSWORD = "integration-test-password"  # test-only value for seeded demo users
@@ -75,6 +76,7 @@ async def _seed(settings: Settings) -> None:
         data = generate_dataset(42, reference_time=datetime.now(UTC))
         await load_dataset(session, data, TEST_PASSWORD)
         await session.commit()
+    await load_corpus(db.session_factory, HashEmbedder(), ADMIN, settings.max_upload_bytes)
     await db.dispose()
 
 
@@ -96,6 +98,9 @@ def settings(database_url: str) -> Settings:
         database_url=SecretStr(database_url),
         jwt_secret=SecretStr("integration-tests-" + "x" * 40),
         cookie_secure=False,  # TestClient talks plain http
+        # Deterministic, download-free retrieval stack; quality is evaluated separately.
+        embedding_provider=EmbeddingProvider.HASH,
+        reranker_enabled=False,
     )
 
 
