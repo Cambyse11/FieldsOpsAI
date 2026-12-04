@@ -7,7 +7,8 @@ The database is `E2E_DATABASE_URL`, or by default `TEST_DATABASE_URL` with its `
 suffix replaced by `_e2e` (same server and role). `prepare` deletes everything in it, so
 any database whose name does not end with `_e2e` is refused. Seeded users get the password
 from `E2E_USER_PASSWORD`. Both commands use the deterministic stack the integration tests
-use: hash embedder, no reranker, fake LLM provider; nothing is downloaded.
+use: hash embedder, no reranker, fake LLM provider; nothing is downloaded. With
+`E2E_MODELS=configured` the embedder and reranker from `.env` are used instead.
 """
 
 import argparse
@@ -51,12 +52,16 @@ def e2e_database_url() -> str:
 
 
 def e2e_settings(url: str) -> Settings:
+    """Fake LLM always. Hash embeddings unless E2E_MODELS=configured, which keeps the
+    embedder and reranker configured in .env (used to capture realistic screenshots)."""
+    models: dict[str, object] = {}
+    if os.environ.get("E2E_MODELS") != "configured":
+        models = {"embedding_provider": EmbeddingProvider.HASH, "reranker_enabled": False}
     return Settings(
         database_url=SecretStr(url),
-        embedding_provider=EmbeddingProvider.HASH,
-        reranker_enabled=False,
         llm_provider=LLMProvider.FAKE,
         cookie_secure=False,  # plain http on localhost
+        **models,  # type: ignore[arg-type]
     )
 
 
