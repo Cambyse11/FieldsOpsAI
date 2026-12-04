@@ -42,6 +42,8 @@ dev = [
     "mypy>=2.4.1,<3",
     "httpx2>=2.17.0,<3",
     "types-pyyaml>=6.0.12.20261122",
+    "import-linter>=2.17,<3",
+    "pip-audit>=2.10.1,<3",
 ]
 
 [build-system]
@@ -82,3 +84,75 @@ mypy_path = "src"
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 pythonpath = ["."]
+
+# Architecture rules (docs/architecture.md section 3), checked in CI with `lint-imports`.
+[tool.importlinter]
+root_package = "fieldops"
+include_external_packages = false
+
+[[tool.importlinter.contracts]]
+name = "core depends on no other application package"
+type = "forbidden"
+source_modules = ["fieldops.core"]
+forbidden_modules = [
+    "fieldops.api", "fieldops.auth", "fieldops.modules", "fieldops.ai", "fieldops.mcp_server",
+    "fieldops.observability", "fieldops.models", "fieldops.main", "fieldops.synthetic",
+    "fieldops.evaluation", "fieldops.devtools",
+]
+
+[[tool.importlinter.contracts]]
+name = "the application never imports evaluation, dev tools or the synthetic data generator"
+type = "forbidden"
+source_modules = [
+    "fieldops.main", "fieldops.api", "fieldops.auth", "fieldops.modules", "fieldops.ai",
+    "fieldops.mcp_server", "fieldops.observability", "fieldops.models", "fieldops.serve",
+]
+forbidden_modules = ["fieldops.evaluation", "fieldops.devtools", "fieldops.synthetic"]
+
+[[tool.importlinter.contracts]]
+name = "domain modules do not call a model, the agent or the tool layer"
+type = "forbidden"
+source_modules = [
+    "fieldops.modules.audit", "fieldops.modules.documents", "fieldops.modules.equipment",
+    "fieldops.modules.incidents", "fieldops.modules.interventions", "fieldops.modules.users",
+    "fieldops.modules.observability",
+]
+forbidden_modules = ["fieldops.ai.agent", "fieldops.ai.providers", "fieldops.ai.tools"]
+ignore_imports = [
+    # HTTP composition, not domain logic: deciding an approval resumes the paused agent run.
+    "fieldops.modules.interventions.router -> fieldops.modules.agent.deps",
+]
+
+[[tool.importlinter.contracts]]
+name = "LLM providers know nothing about the use case"
+type = "forbidden"
+source_modules = ["fieldops.ai.providers"]
+forbidden_modules = [
+    "fieldops.modules", "fieldops.ai.agent", "fieldops.ai.tools", "fieldops.ai.rag",
+    "fieldops.auth", "fieldops.api",
+]
+ignore_imports = [
+    # The key-less demo provider loads the agent's rule policy lazily (LLM_PROVIDER=fake).
+    "fieldops.ai.providers.registry -> fieldops.ai.agent.fake_policy",
+]
+
+[[tool.importlinter.contracts]]
+name = "the agent reads data through tools and services, never through ORM models or sessions"
+type = "forbidden"
+source_modules = ["fieldops.ai.agent"]
+forbidden_modules = [
+    "fieldops.core.db", "fieldops.models", "fieldops.modules.agent.models",
+    "fieldops.modules.audit.models", "fieldops.modules.documents.models",
+    "fieldops.modules.equipment.models", "fieldops.modules.incidents.models",
+    "fieldops.modules.interventions.models", "fieldops.modules.users.models",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "the MCP server cannot reach the agent graph, its run manager or a model client"
+type = "forbidden"
+source_modules = ["fieldops.mcp_server"]
+forbidden_modules = [
+    "fieldops.ai.agent.graph", "fieldops.ai.agent.nodes", "fieldops.modules.agent",
+    "fieldops.ai.providers.registry",
+]

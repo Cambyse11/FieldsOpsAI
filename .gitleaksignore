@@ -1,0 +1,5 @@
+# Reviewed gitleaks findings (one fingerprint per line, comment above each).
+
+# Deliberately forged, unsigned JWT ({"alg":"HS256"}.{}.forged) used to test that a
+# tampered access cookie is rejected. Not a credential.
+c630909332229fcc68fa23c2aeabf6951cbe3abf:backend/tests/integration/test_auth_api.py:generic-api-key:50
