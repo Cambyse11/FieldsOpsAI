@@ -46,5 +46,6 @@ test.describe("engineer", () => {
     const nav = page.getByRole("navigation", { name: "Main" });
     await nav.getByRole("link", { name: "Observability" }).click();
     await expect(page.getByRole("heading", { name: "Observability" })).toBeVisible();
+    await expect(page.getByTestId("run-metrics")).toContainText("Approval rate");
   });
 });

@@ -24,20 +24,108 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { api, query } from "@/lib/api/client";
-import { page, runListItemSchema, runStatusSchema } from "@/lib/api/schemas";
-import { formatCost, formatDateTime, formatDuration } from "@/lib/format";
+import {
+  page,
+  runListItemSchema,
+  runMetricsSchema,
+  runStatusSchema,
+  type RunMetrics,
+} from "@/lib/api/schemas";
+import { formatCost, formatDateTime, formatMs, formatPercent, humanize } from "@/lib/format";
 import { useSession } from "@/lib/session";
 
 const LIMIT = 25;
 
-function Stat({ label, value }: { label: string; value: string }) {
+const WINDOWS = [1, 7, 30, 90] as const;
+
+function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <Card>
       <CardHeader className="pb-2">
         <CardTitle className="text-muted-foreground text-sm font-medium">{label}</CardTitle>
       </CardHeader>
-      <CardContent className="text-2xl font-semibold">{value}</CardContent>
+      <CardContent>
+        <div className="text-2xl font-semibold">{value}</div>
+        {hint && <div className="text-muted-foreground mt-1 text-xs">{hint}</div>}
+      </CardContent>
     </Card>
+  );
+}
+
+function Metrics({ metrics }: { metrics: RunMetrics }) {
+  const a = metrics.approvals;
+  return (
+    <div className="mb-6 space-y-4" data-testid="run-metrics">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat
+          label="Agent runs"
+          value={String(metrics.runs)}
+          hint={Object.entries(metrics.by_status)
+            .map(([status, n]) => `${humanize(status)} ${n}`)
+            .join(" · ")}
+        />
+        <Stat
+          label="Run time p50 / p95"
+          value={`${formatMs(metrics.run_active_time.p50_ms)} / ${formatMs(metrics.run_active_time.p95_ms)}`}
+          hint={`${metrics.run_active_time.count} completed runs, waits excluded`}
+        />
+        <Stat
+          label="Model call p50 / p95"
+          value={`${formatMs(metrics.model_call_latency.p50_ms)} / ${formatMs(metrics.model_call_latency.p95_ms)}`}
+          hint={`${metrics.model_call_latency.count} calls · ${Object.keys(metrics.by_provider).join(", ") || "no provider"}`}
+        />
+        <Stat
+          label="Tokens in / out"
+          value={`${metrics.input_tokens.toLocaleString("en-GB")} / ${metrics.output_tokens.toLocaleString("en-GB")}`}
+          hint={
+            metrics.priced_runs
+              ? `Est. cost ${formatCost(metrics.estimated_cost_usd)} (${metrics.priced_runs} priced runs)`
+              : "No cost estimate: prices not configured"
+          }
+        />
+        <Stat
+          label="Tool failure rate"
+          value={formatPercent(metrics.tool_failure_rate)}
+          hint={`${metrics.tool_calls} tool calls`}
+        />
+        <Stat
+          label="Approval rate"
+          value={formatPercent(a.approval_rate)}
+          hint={`${a.proposed} proposed · ${a.approved} approved · ${a.rejected} rejected · ${a.pending} pending · ${a.executed} executed`}
+        />
+      </div>
+      {metrics.tools.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Tools</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Tool</TableHead>
+                  <TableHead className="text-right">Calls</TableHead>
+                  <TableHead className="text-right">Failures</TableHead>
+                  <TableHead className="text-right">Failure rate</TableHead>
+                  <TableHead className="text-right">p95</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {metrics.tools.map((tool) => (
+                  <TableRow key={tool.tool}>
+                    <TableCell className="font-mono text-xs">{tool.tool}</TableCell>
+                    <TableCell className="text-right">{tool.calls}</TableCell>
+                    <TableCell className="text-right">{tool.failures}</TableCell>
+                    <TableCell className="text-right">{formatPercent(tool.failure_rate)}</TableCell>
+                    <TableCell className="text-right">{formatMs(tool.p95_ms)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
+    </div>
   );
 }
 
@@ -45,6 +133,12 @@ export default function ObservabilityPage() {
   const { can } = useSession();
   const [status, setStatus] = useState("");
   const [offset, setOffset] = useState(0);
+  const [days, setDays] = useState<number>(30);
+  const metrics = useQuery({
+    queryKey: ["observability-metrics", days],
+    queryFn: () => api(`/observability/metrics${query({ days })}`, runMetricsSchema),
+    enabled: can("observability:read"),
+  });
   const filters = { status, offset, limit: LIMIT };
   const runs = useQuery({
     queryKey: ["agent-runs", "all", filters],
@@ -58,26 +152,35 @@ export default function ObservabilityPage() {
   }
 
   const items = runs.data?.items ?? [];
-  const tokens = items.reduce((sum, r) => sum + r.input_tokens + r.output_tokens, 0);
-  const priced = items.filter((r) => r.estimated_cost_usd !== null);
-  const cost = priced.reduce((sum, r) => sum + (r.estimated_cost_usd ?? 0), 0);
-  const failed = items.filter((r) => r.status === "FAILED").length;
 
   return (
     <>
       <PageHeader
         title="Observability"
-        description="Every agent run with its status, token usage and estimated cost."
+        description="Agent runs from the application's own records: volume, latency, tokens, cost, tool failures and approvals."
+        actions={
+          <div className="flex gap-1" role="group" aria-label="Metrics window">
+            {WINDOWS.map((d) => (
+              <button
+                key={d}
+                type="button"
+                aria-pressed={days === d}
+                className="aria-pressed:bg-primary aria-pressed:text-primary-foreground rounded-md border px-2 py-1 text-xs"
+                onClick={() => setDays(d)}
+              >
+                {d === 1 ? "24 h" : `${d} days`}
+              </button>
+            ))}
+          </div>
+        }
       />
-      <div className="mb-6 grid gap-4 sm:grid-cols-4">
-        <Stat label="Runs (all time)" value={runs.data ? String(runs.data.total) : "…"} />
-        <Stat label="Tokens (this page)" value={tokens.toLocaleString("en-GB")} />
-        <Stat
-          label="Est. cost (this page)"
-          value={priced.length ? formatCost(cost) : "not priced"}
-        />
-        <Stat label="Failed (this page)" value={String(failed)} />
-      </div>
+      {metrics.isPending ? (
+        <Loading rows={4} />
+      ) : metrics.isError ? (
+        <QueryError error={metrics.error} />
+      ) : (
+        <Metrics metrics={metrics.data} />
+      )}
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="text-base">Agent runs</CardTitle>
@@ -111,7 +214,7 @@ export default function ObservabilityPage() {
                     <TableHead>Provider</TableHead>
                     <TableHead className="text-right">Tokens in/out</TableHead>
                     <TableHead className="text-right">Cost</TableHead>
-                    <TableHead className="text-right">Duration</TableHead>
+                    <TableHead className="text-right">Run time</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -138,7 +241,7 @@ export default function ObservabilityPage() {
                         {formatCost(r.estimated_cost_usd)}
                       </TableCell>
                       <TableCell className="text-right text-xs">
-                        {formatDuration(r.started_at, r.completed_at)}
+                        {formatMs(r.active_ms || null)}
                       </TableCell>
                     </TableRow>
                   ))}

@@ -297,6 +297,7 @@ export const runListItemSchema = runSummarySchema.extend({
   input_tokens: z.number(),
   output_tokens: z.number(),
   estimated_cost_usd: z.number().nullable(),
+  active_ms: z.number(),
 });
 export type RunListItem = z.infer<typeof runListItemSchema>;
 export const runDetailSchema = runSummarySchema.extend({
@@ -307,6 +308,7 @@ export const runDetailSchema = runSummarySchema.extend({
   input_tokens: z.number(),
   output_tokens: z.number(),
   estimated_cost_usd: z.number().nullable(),
+  active_ms: z.number(),
   executing: z.boolean(),
   steps: z.array(
     z.object({
@@ -325,3 +327,46 @@ export const conversationSchema = z.object({
   created_at: z.string(),
   updated_at: z.string(),
 });
+
+// -- observability -------------------------------------------------------------------------
+const percentilesSchema = z.object({
+  count: z.number(),
+  p50_ms: z.number().nullable(),
+  p95_ms: z.number().nullable(),
+});
+export const runMetricsSchema = z.object({
+  data_origin: z.string(),
+  window_days: z.number(),
+  since: z.string(),
+  runs: z.number(),
+  by_status: z.record(z.string(), z.number()),
+  by_outcome: z.record(z.string(), z.number()),
+  by_provider: z.record(z.string(), z.number()),
+  input_tokens: z.number(),
+  output_tokens: z.number(),
+  priced_runs: z.number(),
+  estimated_cost_usd: z.number().nullable(),
+  run_active_time: percentilesSchema,
+  model_call_latency: percentilesSchema,
+  tool_calls: z.number(),
+  tool_failure_rate: z.number().nullable(),
+  tools: z.array(
+    z.object({
+      tool: z.string(),
+      calls: z.number(),
+      failures: z.number(),
+      failure_rate: z.number(),
+      p95_ms: z.number().nullable(),
+    }),
+  ),
+  approvals: z.object({
+    proposed: z.number(),
+    approved: z.number(),
+    rejected: z.number(),
+    expired: z.number(),
+    pending: z.number(),
+    executed: z.number(),
+    approval_rate: z.number().nullable(),
+  }),
+});
+export type RunMetrics = z.infer<typeof runMetricsSchema>;

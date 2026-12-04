@@ -10,7 +10,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api/client";
 import { runDetailSchema } from "@/lib/api/schemas";
-import { formatCost, formatDateTime, formatDuration, humanize } from "@/lib/format";
+import { formatCost, formatDateTime, formatMs, humanize } from "@/lib/format";
 
 export default function RunDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -45,7 +45,7 @@ export default function RunDetailPage() {
             </Field>
             <Field label="Estimated cost">{formatCost(r.estimated_cost_usd)}</Field>
             <Field label="Started">{formatDateTime(r.started_at)}</Field>
-            <Field label="Duration">{formatDuration(r.started_at, r.completed_at)}</Field>
+            <Field label="Run time (excl. waits)">{formatMs(r.active_ms || null)}</Field>
           </dl>
         </CardContent>
       </Card>

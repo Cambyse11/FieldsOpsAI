@@ -35,3 +35,12 @@ export function formatDuration(start: string, end: string | null): string {
 export function formatCost(value: number | null): string {
   return value === null ? "not priced" : `$${value.toFixed(4)}`;
 }
+
+export function formatMs(value: number | null | undefined): string {
+  if (value === null || value === undefined) return "—";
+  return value < 1000 ? `${Math.round(value)} ms` : `${(value / 1000).toFixed(1)} s`;
+}
+
+export function formatPercent(value: number | null | undefined): string {
+  return value === null || value === undefined ? "—" : `${(value * 100).toFixed(1)} %`;
+}
