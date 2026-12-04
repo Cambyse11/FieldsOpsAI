@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
 
+from fieldops.ai.rag import inference
 from fieldops.api import health
 from fieldops.auth.api_tokens_router import router as api_tokens_router
 from fieldops.auth.router import router as auth_router
@@ -13,6 +14,7 @@ from fieldops.core.config import Environment, Settings, get_settings
 from fieldops.core.csrf import CsrfHeaderMiddleware
 from fieldops.core.db import Database
 from fieldops.core.errors import register_error_handling
+from fieldops.core.headers import SecurityHeadersMiddleware
 from fieldops.core.logging import configure_logging
 from fieldops.core.rate_limit import SlidingWindowLimiter
 from fieldops.modules.agent.router import router as agent_router
@@ -30,6 +32,7 @@ API_PREFIX = "/api/v1"
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level, settings.log_json)
+    inference.configure(settings.inference_concurrency)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -62,6 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.run_manager_lock = asyncio.Lock()  # the run manager is created on first use
 
     app.add_middleware(CsrfHeaderMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware)  # also on CSRF rejections
     register_error_handling(app)  # adds the request-id middleware last => outermost
 
     api = APIRouter(prefix=API_PREFIX)

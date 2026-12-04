@@ -26,6 +26,8 @@ def main() -> None:
         host=args.host,
         port=args.port,
         loop="none",  # the loop is ours, see module docstring
+        server_header=False,
+        timeout_keep_alive=65,  # longer than the Next.js proxy's idle connections
     )
     run(uvicorn.Server(config).serve())
 

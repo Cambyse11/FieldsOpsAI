@@ -5,7 +5,6 @@ clearance, from archived documents, from inactive versions, or flagged by the in
 scanner never leave the database.
 """
 
-import asyncio
 import uuid
 from dataclasses import dataclass
 from typing import Final
@@ -15,6 +14,7 @@ from sqlalchemy.dialects.postgresql import TSQUERY
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fieldops.ai.rag.embeddings import Embedder
+from fieldops.ai.rag.inference import run_inference
 from fieldops.ai.rag.ranking import Reranker, reciprocal_rank_fusion
 from fieldops.auth.permissions import Clearance
 from fieldops.modules.documents.enums import DocumentType, SearchMode
@@ -122,7 +122,7 @@ async def search(
     dense: list[uuid.UUID] = []
     keyword: list[uuid.UUID] = []
     if mode is not SearchMode.KEYWORD:
-        vector = await asyncio.to_thread(embedder.embed_query, query)
+        vector = await run_inference(embedder.embed_query, query)
         dense = await dense_ids(session, vector, filters)
     if mode is not SearchMode.DENSE:
         keyword = await keyword_ids(session, query, filters)
@@ -136,7 +136,7 @@ async def search(
     if mode is SearchMode.HYBRID_RERANK and reranker is not None and rows:
         candidates = [i for i in ordered if i in rows]
         passages = [f"{rows[i].chunk.section}\n{rows[i].chunk.content}" for i in candidates]
-        scores = await asyncio.to_thread(reranker.score, query, passages)
+        scores = await run_inference(reranker.score, query, passages)
         rerank_scores = dict(zip(candidates, scores, strict=True))
         ordered = sorted(candidates, key=lambda i: -rerank_scores[i])
 

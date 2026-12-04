@@ -33,13 +33,20 @@ class Reranker(Protocol):
 
 class FastEmbedReranker:
     def __init__(
-        self, model_name: str, cache_dir: str | None = None, model_path: str | None = None
+        self,
+        model_name: str,
+        cache_dir: str | None = None,
+        model_path: str | None = None,
+        threads: int | None = None,
     ) -> None:
         from fastembed.rerank.cross_encoder import TextCrossEncoder
 
         self.model_name = model_name
         self._model = TextCrossEncoder(
-            model_name=model_name, cache_dir=cache_dir, specific_model_path=model_path
+            model_name=model_name,
+            cache_dir=cache_dir,
+            specific_model_path=model_path,
+            threads=threads,
         )
 
     def score(self, query: str, passages: Sequence[str]) -> list[float]:
@@ -48,14 +55,17 @@ class FastEmbedReranker:
 
 @lru_cache(maxsize=2)
 def _fastembed_reranker(
-    model_name: str, cache_dir: str | None, model_path: str | None
+    model_name: str, cache_dir: str | None, model_path: str | None, threads: int | None
 ) -> FastEmbedReranker:
-    return FastEmbedReranker(model_name, cache_dir, model_path)
+    return FastEmbedReranker(model_name, cache_dir, model_path, threads)
 
 
 def get_reranker(settings: Settings) -> Reranker | None:
     if not settings.reranker_enabled:
         return None
     return _fastembed_reranker(
-        settings.reranker_model, settings.model_cache_dir, settings.reranker_model_path
+        settings.reranker_model,
+        settings.model_cache_dir,
+        settings.reranker_model_path,
+        settings.inference_threads,
     )

@@ -53,13 +53,20 @@ class FastEmbedEmbedder:
     dimension = EMBEDDING_DIMENSION
 
     def __init__(
-        self, model_name: str, cache_dir: str | None = None, model_path: str | None = None
+        self,
+        model_name: str,
+        cache_dir: str | None = None,
+        model_path: str | None = None,
+        threads: int | None = None,
     ) -> None:
         from fastembed import TextEmbedding  # heavy import, deferred until first use
 
         self.model_name = model_name
         self._model = TextEmbedding(
-            model_name=model_name, cache_dir=cache_dir, specific_model_path=model_path
+            model_name=model_name,
+            cache_dir=cache_dir,
+            specific_model_path=model_path,
+            threads=threads,
         )
 
     def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
@@ -71,15 +78,20 @@ class FastEmbedEmbedder:
 
 
 @lru_cache(maxsize=4)
-def _fastembed(model_name: str, cache_dir: str | None, model_path: str | None) -> FastEmbedEmbedder:
-    return FastEmbedEmbedder(model_name, cache_dir, model_path)
+def _fastembed(
+    model_name: str, cache_dir: str | None, model_path: str | None, threads: int | None
+) -> FastEmbedEmbedder:
+    return FastEmbedEmbedder(model_name, cache_dir, model_path, threads)
 
 
 def get_embedder(settings: Settings) -> Embedder:
     if settings.embedding_provider is EmbeddingProvider.HASH:
         return HashEmbedder()
     embedder = _fastembed(
-        settings.embedding_model, settings.model_cache_dir, settings.embedding_model_path
+        settings.embedding_model,
+        settings.model_cache_dir,
+        settings.embedding_model_path,
+        settings.inference_threads,
     )
     if embedder.dimension != EMBEDDING_DIMENSION:
         raise RuntimeError("Embedding dimension does not match the database schema.")

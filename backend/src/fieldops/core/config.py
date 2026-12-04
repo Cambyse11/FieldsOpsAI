@@ -67,6 +67,10 @@ class Settings(BaseSettings):
     # Pre-downloaded model folders (offline or filtered networks): when set, no download.
     embedding_model_path: str | None = None
     reranker_model_path: str | None = None
+    # CPU inference: threads per model session (empty = every core) and model calls that
+    # may run at the same time. Tuned with the load test (docs/deployment.md).
+    inference_threads: int | None = Field(default=None, ge=1, le=64)
+    inference_concurrency: int = Field(default=2, ge=1, le=16)
     max_upload_bytes: int = Field(default=10 * 1024 * 1024, ge=1024, le=50 * 1024 * 1024)
 
     # LLM (ADR-0004). Model IDs are configuration, never code. `fake` = deterministic,

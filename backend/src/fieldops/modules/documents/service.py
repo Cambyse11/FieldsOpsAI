@@ -5,7 +5,6 @@ is stored); chunking, scanning and embedding run afterwards in `ingest_version`,
 API schedules as a background task and the seed command calls directly.
 """
 
-import asyncio
 import hashlib
 import secrets
 import uuid
@@ -18,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from fieldops.ai.rag.chunking import chunk_document
 from fieldops.ai.rag.embeddings import Embedder
+from fieldops.ai.rag.inference import run_inference
 from fieldops.ai.rag.parsing import InvalidUploadError, parse_document, safe_filename
 from fieldops.ai.rag.scanning import scan_text
 from fieldops.api.pagination import Page, PageParams
@@ -328,7 +328,7 @@ async def _ingest(
     vectors: list[list[float]] = []
     for start in range(0, len(texts), _EMBED_BATCH):  # CPU-bound: keep the event loop free
         batch = texts[start : start + _EMBED_BATCH]
-        vectors.extend(await asyncio.to_thread(embedder.embed_documents, batch))
+        vectors.extend(await run_inference(embedder.embed_documents, batch))
 
     session.add_all(
         DocumentChunk(
