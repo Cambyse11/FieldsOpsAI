@@ -55,6 +55,8 @@ class AgentRun(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     input_tokens: Mapped[int] = mapped_column(default=0)
     output_tokens: Mapped[int] = mapped_column(default=0)
     estimated_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    # Wall time spent executing (sum of segments), excluding waits for input or approval.
+    active_ms: Mapped[int] = mapped_column(default=0, server_default="0")
     started_at: Mapped[datetime] = mapped_column(server_default=func.now())
     completed_at: Mapped[datetime | None]
 

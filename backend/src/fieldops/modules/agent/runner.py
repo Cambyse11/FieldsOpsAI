@@ -12,6 +12,7 @@ re-driven automatically on startup (see docs/architecture.md).
 """
 
 import asyncio
+import time
 import uuid
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
@@ -23,6 +24,7 @@ import structlog
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.types import Command
+from opentelemetry.trace import Span
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel
@@ -44,6 +46,7 @@ from fieldops.core.errors import ConflictError, NotFoundError
 from fieldops.modules.agent.models import AgentRun, AgentStep, Conversation, RunStatus
 from fieldops.modules.interventions.service import FieldGateway
 from fieldops.modules.users.models import User
+from fieldops.observability import tracing
 
 logger = structlog.get_logger(__name__)
 
@@ -242,6 +245,26 @@ class RunManager:
     async def _drive(self, run_id: uuid.UUID, payload: Any) -> None:
         channel = self._channels[run_id]
         config: RunnableConfig = {"configurable": {"thread_id": str(run_id)}}
+        with tracing.span(
+            "agent.run",
+            **{
+                "fieldops.agent.run_id": str(run_id),
+                "fieldops.agent.resumed": isinstance(payload, Command),
+                "gen_ai.system": self.llm.provider,
+                "langfuse.session.id": str(run_id),
+            },
+        ) as span:
+            await self._drive_segment(run_id, payload, channel, config, span)
+
+    async def _drive_segment(
+        self,
+        run_id: uuid.UUID,
+        payload: Any,
+        channel: _Channel,
+        config: RunnableConfig,
+        span: Span,
+    ) -> None:
+        started = time.perf_counter()
         try:
             await channel.publish("run.started", {"run_id": str(run_id)})
             context = await self._context(run_id)
@@ -279,6 +302,7 @@ class RunManager:
             raise
         except Exception:
             logger.exception("agent_run_failed", run_id=str(run_id))
+            tracing.mark_error(span, "agent run failed")
             message = "The agent run failed because of an internal error."
             async with self.session_factory() as session:
                 await session.execute(
@@ -289,6 +313,19 @@ class RunManager:
                 await session.commit()
             await channel.publish("run.failed", {"run_id": str(run_id), "error": message})
         finally:
+            # Active time excludes waits for a clarification or a human decision.
+            elapsed_ms = round((time.perf_counter() - started) * 1000)
+            span.set_attribute("fieldops.agent.segment_ms", elapsed_ms)
+            try:
+                async with self.session_factory() as session:
+                    await session.execute(
+                        update(AgentRun)
+                        .where(AgentRun.id == run_id)
+                        .values(active_ms=AgentRun.active_ms + elapsed_ms)
+                    )
+                    await session.commit()
+            except Exception:
+                logger.exception("agent_run_timing_not_saved", run_id=str(run_id))
             await channel.close()
 
     async def _finish(self, run_id: uuid.UUID, config: RunnableConfig, channel: _Channel) -> None:

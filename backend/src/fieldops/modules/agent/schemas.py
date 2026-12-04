@@ -47,6 +47,7 @@ class AgentRunListItem(AgentRunSummary):
     input_tokens: int
     output_tokens: int
     estimated_cost_usd: float | None
+    active_ms: int  # execution time, excluding waits for input or approval
 
 
 class AgentStepOut(BaseModel):
@@ -64,6 +65,7 @@ class AgentRunDetail(AgentRunSummary):
     input_tokens: int
     output_tokens: int
     estimated_cost_usd: float | None
+    active_ms: int  # execution time, excluding waits for input or approval
     executing: bool
     steps: list[AgentStepOut]
 

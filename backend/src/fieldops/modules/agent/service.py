@@ -113,6 +113,7 @@ async def list_runs(
             estimated_cost_usd=float(run.estimated_cost_usd)
             if run.estimated_cost_usd is not None
             else None,
+            active_ms=run.active_ms,
         )
         for run, email in rows
     ]
@@ -146,6 +147,7 @@ async def get_run(
         estimated_cost_usd=float(run.estimated_cost_usd)
         if run.estimated_cost_usd is not None
         else None,
+        active_ms=run.active_ms,
         executing=executing,
         steps=[
             AgentStepOut(

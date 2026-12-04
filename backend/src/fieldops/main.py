@@ -20,7 +20,9 @@ from fieldops.modules.documents.router import router as documents_router
 from fieldops.modules.equipment.router import router as equipment_router
 from fieldops.modules.incidents.router import router as incidents_router
 from fieldops.modules.interventions.router import router as interventions_router
+from fieldops.modules.observability.router import router as observability_router
 from fieldops.modules.users.router import router as users_router
+from fieldops.observability import tracing
 
 API_PREFIX = "/api/v1"
 
@@ -35,6 +37,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if getattr(app.state, "run_manager", None) is not None:
             await app.state.run_manager.close()
         await app.state.db.dispose()
+        tracing.shutdown()
 
     is_dev = settings.environment is Environment.DEVELOPMENT
     app = FastAPI(
@@ -72,9 +75,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         interventions_router,
         documents_router,
         agent_router,
+        observability_router,
     ):
         api.include_router(router)
     app.include_router(api)
+    if tracing.configure_tracing(settings):
+        from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+
+        FastAPIInstrumentor.instrument_app(
+            app, excluded_urls="api/v1/health", tracer_provider=tracing.provider()
+        )
     return app
 
 

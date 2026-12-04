@@ -94,6 +94,15 @@ class Settings(BaseSettings):
     # MCP server (docs/architecture.md §8).
     mcp_calls_per_minute: int = Field(default=60, ge=1, le=600)
 
+    # Tracing (ADR-0008): off unless an OTLP endpoint or Langfuse keys are set.
+    otel_service_name: str = "fieldops-backend"
+    otel_exporter_otlp_endpoint: str | None = None  # base URL, e.g. http://127.0.0.1:4318
+    langfuse_host: str | None = None  # e.g. https://cloud.langfuse.com
+    langfuse_public_key: str | None = None
+    langfuse_secret_key: SecretStr | None = None
+    # Prompts, evidence and model outputs are only exported when explicitly enabled.
+    otel_capture_content: bool = False
+
     @model_validator(mode="after")
     def _reject_insecure_defaults(self) -> Settings:
         if self.environment is not Environment.DEVELOPMENT:

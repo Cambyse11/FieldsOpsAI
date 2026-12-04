@@ -35,6 +35,7 @@ from fieldops.ai.agent.state import AgentState
 from fieldops.ai.providers import base as provider_base
 from fieldops.modules.incidents import enums as incident_enums
 from fieldops.modules.interventions import enums as intervention_enums
+from fieldops.observability.tracing import traced_node
 
 RETRIEVAL_NODES = ("equipment_data", "document_retrieval", "incident_history")
 
@@ -76,7 +77,7 @@ def build_graph(checkpointer: BaseCheckpointSaver[Any] | None) -> AgentGraph:
         "answer",
         "final_report",
     ):
-        graph.add_node(name, getattr(nodes, name))
+        graph.add_node(name, traced_node(name, getattr(nodes, name)))
 
     graph.add_edge(START, "classify")
     graph.add_conditional_edges(

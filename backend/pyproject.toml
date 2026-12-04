@@ -28,6 +28,11 @@ dependencies = [
     "openai>=3.63.0,<4",
     "mistralai>=3.11.0,<4",
     "mcp>=2.3.0,<2.4",
+    "opentelemetry-api>=1.45.2,<1.46",
+    "opentelemetry-sdk>=1.45.2,<1.46",
+    "opentelemetry-exporter-otlp-proto-http>=1.45.2,<1.46",
+    "opentelemetry-instrumentation-fastapi>=0.66b2,<0.67",
+    "pyyaml>=6.0.4,<7",
 ]
 
 [dependency-groups]
@@ -36,6 +41,7 @@ dev = [
     "ruff>=0.17.6,<0.18",
     "mypy>=2.4.1,<3",
     "httpx2>=2.17.0,<3",
+    "types-pyyaml>=6.0.12.20261122",
 ]
 
 [build-system]

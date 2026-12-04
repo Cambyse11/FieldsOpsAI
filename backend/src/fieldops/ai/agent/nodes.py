@@ -48,6 +48,7 @@ from fieldops.modules.equipment.models import Equipment, EquipmentModel, Site
 from fieldops.modules.incidents.enums import IncidentStatus
 from fieldops.modules.incidents.models import Incident
 from fieldops.modules.interventions.enums import ACTION_RISK, InterventionStatus
+from fieldops.observability import tracing
 
 MAX_CLARIFICATIONS: Final = 2
 MAX_HYPOTHESES: Final = 3
@@ -94,16 +95,43 @@ async def _generate[T: BaseModel](
     ctx: AgentContext, node: str, schema: type[T], system: str, prompt: str, role: ModelRole
 ) -> tuple[T | None, Update]:
     """One model call; failures become recorded errors, never exceptions in the graph."""
-    try:
-        result = await ctx.llm.generate_structured(
-            system=system, messages=[Message("user", prompt)], schema=schema, role=role
-        )
-    except LLMError as exc:
-        return None, {
-            "usage": _usage(node, exc.usage),
-            "errors": [StepError(node=node, message=str(exc)[:500])],
-        }
+    with tracing.span(
+        "gen_ai.generate",
+        **{
+            "gen_ai.operation.name": "chat",
+            "gen_ai.system": ctx.llm.provider,
+            "fieldops.model_role": role.value,
+            "fieldops.output_schema": schema.__name__,
+        },
+    ) as span:
+        if tracing.capture_content():
+            span.set_attribute("langfuse.observation.input", tracing.content(prompt))
+        try:
+            result = await ctx.llm.generate_structured(
+                system=system, messages=[Message("user", prompt)], schema=schema, role=role
+            )
+        except LLMError as exc:
+            _record_usage(span, exc.usage)
+            tracing.mark_error(span, "model call failed")
+            return None, {
+                "usage": _usage(node, exc.usage),
+                "errors": [StepError(node=node, message=str(exc)[:500])],
+            }
+        _record_usage(span, result.usage)
+        if tracing.capture_content():
+            span.set_attribute(
+                "langfuse.observation.output", tracing.content(result.value.model_dump_json())
+            )
     return result.value, {"usage": _usage(node, result.usage)}
+
+
+def _record_usage(span: Any, usages: tuple[Usage, ...]) -> None:
+    if not usages:
+        return
+    span.set_attribute("gen_ai.request.model", usages[-1].model)
+    span.set_attribute("gen_ai.usage.input_tokens", sum(u.input_tokens for u in usages))
+    span.set_attribute("gen_ai.usage.output_tokens", sum(u.output_tokens for u in usages))
+    span.set_attribute("fieldops.attempts", len(usages))
 
 
 def _merge(*updates: Update) -> Update:

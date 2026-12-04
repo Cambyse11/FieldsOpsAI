@@ -32,6 +32,7 @@ from fieldops.core.errors import DomainError
 from fieldops.modules.audit.models import ActorType
 from fieldops.modules.audit.service import record_audit
 from fieldops.modules.interventions.service import FieldGateway
+from fieldops.observability import tracing
 
 MAX_LOGGED_ARGUMENT_CHARS = 200
 
@@ -117,6 +118,32 @@ class ToolRegistry:
         *,
         node: str,
         allow_writes: bool = False,
+    ) -> ToolResult:
+        with tracing.span(
+            f"agent.tool {name}",
+            **{
+                "gen_ai.operation.name": "execute_tool",
+                "gen_ai.tool.name": name,
+                "fieldops.agent.node": node,
+                "fieldops.actor_type": ctx.actor_type.value,
+                "fieldops.tool.argument_names": sorted(str(k) for k in arguments)[:10],
+            },
+        ) as span:
+            result = await self._call(name, arguments, ctx, node=node, allow_writes=allow_writes)
+            span.set_attribute("fieldops.tool.ok", result.ok)
+            span.set_attribute("fieldops.tool.latency_ms", result.record.latency_ms)
+            if not result.ok:
+                tracing.mark_error(span, result.error or "tool failed")
+            return result
+
+    async def _call(
+        self,
+        name: str,
+        arguments: dict[str, Any],
+        ctx: ToolContext,
+        *,
+        node: str,
+        allow_writes: bool,
     ) -> ToolResult:
         started = time.perf_counter()
         spec = self._specs.get(name)
