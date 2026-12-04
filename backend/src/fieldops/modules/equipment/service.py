@@ -154,3 +154,13 @@ async def get_telemetry(
             for r in readings
         ],
     )
+
+
+async def summaries_by_tags(session: AsyncSession, tags: list[str]) -> list[EquipmentSummary]:
+    """Equipment matching any of `tags`, ordered by tag (unknown tags are ignored)."""
+    if not tags:
+        return []
+    rows = await session.execute(
+        _summary_query().where(Equipment.tag.in_(tags)).order_by(Equipment.tag)
+    )
+    return [_to_summary(e, m, s) for e, m, s in rows]

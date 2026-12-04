@@ -159,3 +159,31 @@ async def update_incident(
     )
     await session.commit()
     return await get_detail(session, reference)
+
+
+_ACTIVE: Final = (IncidentStatus.OPEN, IncidentStatus.INVESTIGATING)
+
+
+async def equipment_of(session: AsyncSession, reference: str) -> tuple[str | None, bool]:
+    """(equipment tag, incident still open or investigating) for an incident reference."""
+    row = (
+        await session.execute(
+            select(Equipment.tag, Incident.status)
+            .join(Incident, Incident.equipment_id == Equipment.id)
+            .where(Incident.reference == reference)
+        )
+    ).first()
+    if row is None:
+        return None, False
+    return row[0], row[1] in _ACTIVE
+
+
+async def latest_active_reference(session: AsyncSession, tag: str) -> str | None:
+    """Reference of the most recent open or investigating incident on `tag`."""
+    return await session.scalar(
+        select(Incident.reference)
+        .join(Equipment, Incident.equipment_id == Equipment.id)
+        .where(Equipment.tag == tag, Incident.status.in_(_ACTIVE))
+        .order_by(Incident.opened_at.desc())
+        .limit(1)
+    )

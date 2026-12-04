@@ -1,9 +1,9 @@
 """Graph nodes (docs/architecture.md section 6).
 
 Nodes return partial state updates. Model calls go through `LLMClient`, data access through
-the tool registry; nothing here talks to an SDK or builds SQL. Deterministic steps
-(entity resolution, evidence validation, confidence, approval, execution, report assembly)
-are plain code so they can be tested exactly.
+the tool registry or domain services; nothing here talks to an SDK or builds SQL.
+Deterministic steps (entity resolution, evidence validation, confidence, approval,
+execution, report assembly) are plain code so they can be tested exactly.
 """
 
 import re
@@ -14,7 +14,6 @@ from langgraph.config import get_stream_writer
 from langgraph.runtime import Runtime
 from langgraph.types import interrupt
 from pydantic import BaseModel
-from sqlalchemy import select
 
 from fieldops.ai.agent import prompts
 from fieldops.ai.agent.confidence import assess, rank, strip_unknown_evidence
@@ -44,9 +43,8 @@ from fieldops.ai.providers.base import LLMClient, LLMError, Message, ModelRole, 
 from fieldops.ai.tools.catalog import READ_TOOLS
 from fieldops.ai.tools.registry import ToolContext, ToolRegistry, ToolResult
 from fieldops.core.config import Settings
-from fieldops.modules.equipment.models import Equipment, EquipmentModel, Site
-from fieldops.modules.incidents.enums import IncidentStatus
-from fieldops.modules.incidents.models import Incident
+from fieldops.modules.equipment import service as equipment_service
+from fieldops.modules.incidents import service as incident_service
 from fieldops.modules.interventions.enums import ACTION_RISK, InterventionStatus
 from fieldops.observability import tracing
 
@@ -217,55 +215,29 @@ def route_after_classify(state: AgentState) -> str:
 
 # -- entity identification (deterministic, may ask the user) -------------------------------
 async def _resolve_tags(ctx: AgentContext, tags: list[str]) -> list[EquipmentRef]:
-    if not tags:
-        return []
     async with ctx.tool_ctx.session_factory() as session:
-        rows = await session.execute(
-            select(Equipment, EquipmentModel, Site)
-            .join(EquipmentModel, Equipment.model_id == EquipmentModel.id)
-            .join(Site, Equipment.site_id == Site.id)
-            .where(Equipment.tag.in_(tags))
-            .order_by(Equipment.tag)
+        found = await equipment_service.summaries_by_tags(session, tags)
+    return [
+        EquipmentRef(
+            tag=e.tag,
+            model_code=e.model_code,
+            model_name=e.model_name,
+            site_code=e.site_code,
+            status=e.status.value,
         )
-        return [
-            EquipmentRef(
-                tag=e.tag,
-                model_code=m.code,
-                model_name=m.name,
-                site_code=s.code,
-                status=e.status.value,
-            )
-            for e, m, s in rows
-        ]
+        for e in found
+    ]
 
 
 async def _incident_equipment(ctx: AgentContext, reference: str) -> tuple[str | None, bool]:
     """(equipment tag, incident is still open) for an incident reference."""
     async with ctx.tool_ctx.session_factory() as session:
-        row = (
-            await session.execute(
-                select(Equipment.tag, Incident.status)
-                .join(Incident, Incident.equipment_id == Equipment.id)
-                .where(Incident.reference == reference)
-            )
-        ).first()
-    if row is None:
-        return None, False
-    return row[0], row[1] in (IncidentStatus.OPEN, IncidentStatus.INVESTIGATING)
+        return await incident_service.equipment_of(session, reference)
 
 
 async def _latest_open_incident(ctx: AgentContext, tag: str) -> str | None:
     async with ctx.tool_ctx.session_factory() as session:
-        return await session.scalar(
-            select(Incident.reference)
-            .join(Equipment, Incident.equipment_id == Equipment.id)
-            .where(
-                Equipment.tag == tag,
-                Incident.status.in_((IncidentStatus.OPEN, IncidentStatus.INVESTIGATING)),
-            )
-            .order_by(Incident.opened_at.desc())
-            .limit(1)
-        )
+        return await incident_service.latest_active_reference(session, tag)
 
 
 async def identify_entity(state: AgentState, runtime: Runtime[AgentContext]) -> Update:
