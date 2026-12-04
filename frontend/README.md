@@ -1,7 +1,7 @@
 # FieldOps AI — Frontend
 
 Next.js 16 (App Router) web application for FieldOps AI: dashboard, AI assistant with
-streamed progress and evidence-backed reports, incidents (with "Diagnose with AI"),
+streamed progress and evidence-backed reports, incidents (report one, then "Diagnose with AI"),
 equipment (telemetry charts, dependencies), knowledge base (search with citations,
 upload), approval center, observability and personal API tokens.
 
@@ -59,7 +59,7 @@ To drive an installed browser instead, set `PW_CHANNEL=chrome` or `PW_CHANNEL=ms
 (managed browsers can forbid automation with the `RemoteDebuggingAllowed` policy).
 
 Specs (`e2e/`): sign-in, wrong password, redirect to the requested page and sign-out; a
-technician diagnoses an EQ-104 incident, the run pauses for approval, an administrator
+technician reports an EQ-104 incident from the UI and diagnoses it, the run pauses for approval, an administrator
 approves it in the approval center, and the technician's page shows the completed report
 with the (simulated) execution; actions hidden by role.
 

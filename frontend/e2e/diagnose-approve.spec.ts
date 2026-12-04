@@ -8,21 +8,20 @@ test("technician diagnoses an incident, an administrator approves, the run compl
   page,
   browser,
 }) => {
-  // A fresh incident on the reference scenario (EQ-104 offline after a firmware update).
-  const created = await page.request.post("/api/v1/incidents", {
-    headers: { "X-Requested-With": "fieldops-web" },
-    data: {
-      equipment_tag: "EQ-104",
-      type: "DATA_ACQUISITION_FAILURE",
-      severity: "HIGH",
-      description: "Logger stopped sending data after the firmware update.",
-    },
-  });
-  expect(created.status()).toBe(201);
-  const { reference } = (await created.json()) as { reference: string };
-
-  // 1. The technician starts the diagnosis; progress streams in over SSE.
-  await page.goto(`/incidents/${reference}`);
+  // 1. The technician reports the reference scenario (EQ-104 offline after a firmware
+  //    update), lands on the new incident, and starts the diagnosis over SSE.
+  await page.goto("/incidents");
+  await page.getByRole("button", { name: "Report incident" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel("Equipment tag").fill("EQ-104");
+  await form.getByLabel("Type").selectOption("DATA_ACQUISITION_FAILURE");
+  await form.getByLabel("Severity").selectOption("HIGH");
+  await form
+    .getByLabel("Description")
+    .fill("Logger stopped sending data after the firmware update.");
+  await form.getByRole("button", { name: "Report", exact: true }).click();
+  await expect(page).toHaveURL(/\/incidents\/INC-\d{4}-\d+$/);
+  const reference = page.url().split("/").pop() ?? "";
   await page.getByRole("button", { name: "Diagnose with AI" }).click();
   const steps = page.getByRole("list", { name: "Agent steps" });
   await expect(steps).toContainText("Identified the equipment");
