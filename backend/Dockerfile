@@ -3,7 +3,7 @@
 
 FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
 
-FROM python:3.14.10-slim-trixie AS builder
+FROM python:3.15.2-slim-trixie AS builder
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -17,7 +17,7 @@ COPY README.md alembic.ini ./
 COPY alembic ./alembic
 RUN uv sync --locked --no-dev
 
-FROM python:3.14.10-slim-trixie AS runtime
+FROM python:3.15.2-slim-trixie AS runtime
 # Debian security updates on top of the base image (pinned tags are not rebuilt for every
 # fix). Set OS_SECURITY_UPDATES=false only where the build cannot reach the Debian mirrors.
 ARG OS_SECURITY_UPDATES=true
