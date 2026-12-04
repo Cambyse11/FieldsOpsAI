@@ -1,6 +1,6 @@
 # Overlay for networks where containers cannot download the embedding and reranker models
 # (for example behind a TLS-inspecting proxy). Put the model folders on the host once
-# (README, "Filtered networks"), then:
+# (docs/deployment.md, "Filtered networks"), then:
 #
 #   docker compose -f docker-compose.yml -f docker-compose.models.yml --profile demo up -d
 x-models: &models

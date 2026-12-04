@@ -1,8 +1,11 @@
 # Deployment & Operations
 
-> Status: **Phase 7.** The Docker Compose stack below was built and run locally (Docker
+> Status: **Phases 7–8.** The Docker Compose stack below was built and run locally (Docker
 > 29.9, 8 CPUs, 8 GB for the VM). No cloud deployment has been made. The production
 > guidance is a checklist for whoever deploys it, not a description of a running system.
+> Phase 8 checked the README path from a fresh clone: `docker compose --profile demo up`
+> on an empty volume migrated, seeded and served the app in about 2 minutes, with the
+> models overlay and without Debian updates because of the local proxy.
 
 ## 1. Topology
 
@@ -55,10 +58,22 @@ Compose-only variables: `FRONTEND_PORT` (default 3000), `BACKEND_PORT` (8000),
 ### Filtered networks
 
 On networks that inspect TLS (corporate proxies), the containers may fail to download
-the models (Hugging Face CDN) or the Debian updates applied at build time:
+the models (Hugging Face CDN) or the Debian updates applied at build time.
+
+Each model is a folder with its ONNX file, `config.json` and the tokenizer files:
+
+- `bge-small-en-v1.5`: FastEmbed's ONNX export of `BAAI/bge-small-en-v1.5`, with
+  `model_optimized.onnx`;
+- `ms-marco-MiniLM-L-6-v2`: the `Xenova/ms-marco-MiniLM-L-6-v2` repository, with
+  `onnx/model.onnx`.
+
+Place both folders in `.cache/models/` or in the folder that `MODELS_DIR` points to. You
+can download them from a network that allows it, or copy the snapshot folders from a
+FastEmbed cache filled by an earlier run. For runs outside Docker, set
+`EMBEDDING_MODEL_PATH` and `RERANKER_MODEL_PATH` to those folders.
 
 ```bash
-# models already downloaded on the host (README, "Getting started")
+# use the model folders from the host
 docker compose -f docker-compose.yml -f docker-compose.models.yml --profile demo up -d --build
 # build without Debian updates (image scans then report the base image's open CVEs)
 OS_SECURITY_UPDATES=false docker compose build
