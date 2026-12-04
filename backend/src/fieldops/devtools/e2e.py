@@ -16,14 +16,12 @@ import sys
 from pathlib import Path
 
 import uvicorn
-from alembic import command
-from alembic.config import Config
 from pydantic import SecretStr
-from sqlalchemy import make_url, text
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy import make_url
 
 from fieldops.core.config import EmbeddingProvider, LLMProvider, Settings
 from fieldops.core.event_loop import run
+from fieldops.devtools import database
 from fieldops.main import create_app
 from fieldops.synthetic.seed import seed
 
@@ -62,37 +60,13 @@ def e2e_settings(url: str) -> Settings:
     )
 
 
-async def _recreate(url: str) -> None:
-    parsed = make_url(url)
-    maintenance = create_async_engine(
-        parsed.set(database="postgres"), isolation_level="AUTOCOMMIT"
-    )
-    async with maintenance.connect() as connection:
-        exists = await connection.scalar(
-            text("SELECT 1 FROM pg_database WHERE datname = :name"), {"name": parsed.database}
-        )
-        if not exists:
-            await connection.execute(text(f'CREATE DATABASE "{parsed.database}"'))
-    await maintenance.dispose()
-
-    engine = create_async_engine(url)
-    async with engine.begin() as connection:
-        await connection.execute(text("DROP SCHEMA public CASCADE"))
-        await connection.execute(text("CREATE SCHEMA public"))
-    await engine.dispose()
-
-
 def prepare() -> None:
     url = e2e_database_url()
     password = os.environ.get("E2E_USER_PASSWORD", "")
     if len(password) < MIN_PASSWORD_LENGTH:
         sys.exit(f"Set E2E_USER_PASSWORD (at least {MIN_PASSWORD_LENGTH} characters).")
-    run(_recreate(url))
-    config = Config(str(BACKEND_DIR / "alembic.ini"))
-    config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
-    config.attributes["database_url"] = url
-    config.attributes["configure_logger"] = False
-    command.upgrade(config, "head")
+    run(database.recreate(url))
+    database.migrate(url)
     run(seed(e2e_settings(url), seed_value=42, reset=True, password=password))
 
 

@@ -39,7 +39,7 @@ _FAULT = re.compile(
 _QUESTION = re.compile(r"\b(how|what|which|when|why|procedure|steps?|explain|torque|spec)\b", re.I)
 _DOMAIN = re.compile(
     r"\b(logger|sensor|gateway|firmware|battery|solar|modem|antenna|piezometer|"
-    r"inclinometer|rain gauge|daq|telemetry|sd card|calibrat\w*|install\w*|equipment)\b",
+    r"inclinometer|rain gauge|daq|telemetry|sd card|calibrat\w*|install\w*|equipment)s?\b",
     re.I,
 )
 _TYPES = (
