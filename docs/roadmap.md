@@ -5,7 +5,7 @@ and a review before the next phase starts.
 
 ## Phases
 
-Current status: Phases 0–5 done, Phase 6 done (pending review). Each phase ends with a
+Current status: Phases 0–6 done, Phase 7 done (pending review). Each phase ends with a
 report of what was implemented, tested, left incomplete and its known limitations.
 
 | Phase | Scope | Exit criteria |

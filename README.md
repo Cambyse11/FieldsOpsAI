@@ -4,13 +4,15 @@
 field and maintenance teams diagnose equipment incidents from evidence, prepare
 interventions, and execute them only after human approval.
 
-> **Project status: Phase 6 — evaluation & observability.**
+> **Project status: Phase 7 — production readiness.**
 > Working today: the core API (auth, RBAC, audit, equipment / incidents / interventions),
 > the RAG engine, the LangGraph diagnostic agent with human approval (served over SSE), an
 > MCP server on the same tool registry, and the Next.js web app (dashboard, assistant,
 > incidents, equipment, knowledge base, approval center, observability, API tokens),
 > OpenTelemetry tracing with optional Langfuse export, in-app run metrics, and a
-> reproducible benchmark (40 agent scenarios, retrieval, API latency).
+> reproducible benchmark (40 agent scenarios, retrieval, API latency), and a full Docker
+> Compose stack with a hardened CI (architecture contracts, dependency and image scans,
+> secret scan, E2E), a security review and a load test.
 > Nothing below is claimed as working unless this banner says so. See the
 > [roadmap](docs/roadmap.md).
 
@@ -155,8 +157,16 @@ npm run dev                   # http://localhost:3000, proxies /api to BACKEND_U
 
 Sign in with a seeded demo user. Details, tests and the E2E suite: [frontend/README](frontend/README.md).
 
-Docker: `docker compose up --build` starts the database and the API. Migrations and the
-seed are not run automatically yet (Phase 7).
+### Docker
+
+```bash
+docker compose --profile demo up -d --build   # db, migrations, demo data, API, web app
+# → http://localhost:3000
+```
+
+Migrations run automatically, and the `demo` profile loads the synthetic dataset once.
+Production checklist, filtered networks and load test results:
+[deployment](docs/deployment.md).
 
 ## Sections completed in later phases
 

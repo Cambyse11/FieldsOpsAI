@@ -1,8 +1,8 @@
 # Security Model
 
-> Status: **Phase 0 (design)**. Nothing below is implemented yet except configuration
-> validation. Each control is implemented in the phase noted, *before* the functionality
-> it protects is exposed.
+> Status: **Phases 1–7 implemented.** Each control below was implemented in the phase
+> noted, before the functionality it protects was exposed. Section 10 is the Phase 7
+> review: what was checked, how, and what was fixed.
 
 ## 1. Threat model (summary)
 
@@ -159,3 +159,41 @@ record.
 - Users are created by an admin; there is no self-service password reset yet.
 - No SSO/OIDC; no MFA. Both are standard enterprise asks and listed as future work.
 - Prompt-injection defenses reduce risk; they do not make injection impossible.
+- Behind the Next.js proxy the backend sees the proxy's address, so all users share the
+  per-IP login limit (20/min) unless an edge proxy sets `X-Forwarded-For` and
+  `FORWARDED_ALLOW_IPS` trusts the frontend ([deployment](deployment.md#4-production-checklist)).
+  Repeated failed logins from one client can therefore delay everyone's sign-in for a
+  minute. In local development, uvicorn trusts `X-Forwarded-For` from `127.0.0.1`, and
+  the Next.js dev server passes on what the client sent: the per-IP limit can be
+  bypassed there (development only).
+- The frontend's Content-Security-Policy sets `frame-ancestors`, `base-uri`,
+  `object-src` and `form-action`, but no `script-src`: Next.js inline scripts would need
+  per-request nonces. There is no HSTS header: it belongs to the TLS-terminating proxy.
+
+## 10. Security review (Phase 7)
+
+How the review was done:
+
+- Automated scans, now run in CI.
+- A manual review of the configuration, the HTTP surface and the module boundaries.
+- Checks against the running Docker Compose stack.
+
+| Area | Check | Result |
+|---|---|---|
+| Secrets in git | gitleaks 8.30.1 over the whole history (41 commits) | 1 finding, a false positive: a deliberately forged JWT in a test. Recorded in `.gitleaksignore` with its reason. CI job `secrets` |
+| Python dependencies | pip-audit 2.10.1 on the runtime lockfile export | No known vulnerability. CI step in `backend` |
+| npm dependencies | `npm audit` | 0 vulnerabilities. An unused dependency (`cn`, with an open `^` range) was removed. CI step in `frontend` |
+| Container images | Trivy 0.77.0, HIGH/CRITICAL with a fix | Application packages: clean. The findings came from tools bundled with the base images: pip's vendored `urllib3`/`msgpack`/`setuptools`, and npm's `tar`/`undici`/`brace-expansion`. These tools are now removed from the runtime images. Debian packages (openssl, zlib, zstd, apt): fixed by the security updates applied at build time. Not verified locally, where the proxy blocks the Debian mirrors; the CI job `images` fails if any remain |
+| Architecture rules | import-linter, 6 contracts | One real violation fixed: agent nodes queried ORM models directly. They now use the equipment and incident services. CI step `lint-imports` |
+| HTTP headers | `/api` responses through the proxy | They had none of the frontend's security headers, and they announced `server: uvicorn`. The backend now adds `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Cross-Origin-Resource-Policy`, `Content-Security-Policy: default-src 'none'` and `Cache-Control: no-store`, and no longer sends a server header. Unit tests added |
+| Client address | Per-IP login limit behind the proxy | All users shared one address. Trusting `X-Forwarded-For` everywhere would have let a client forge its address, which was verified on the stack. Kept untrusted by default; see section 9 and the deployment checklist |
+| Containers | Compose runtime options | Non-root users, read-only root filesystem, `no-new-privileges`, all capabilities dropped. Backend and database ports bound to `127.0.0.1` |
+| Production mode | Settings validation | Placeholder or short `JWT_SECRET` refused; `/api/docs` and the OpenAPI schema hidden; seed refused (existing tests) |
+| SQL | Raw SQL in `src/` | Only constants, bound parameters, or names taken from configuration: table names from metadata, and a database name restricted to `*_eval` / `*_e2e` in dev tools. No user input reaches SQL text |
+| CI supply chain | Workflow | Actions pinned to commit SHAs; read-only `GITHUB_TOKEN`; `persist-credentials: false`; Dependabot proposes updates for uv, npm, actions and images |
+
+Not done in this review:
+
+- A penetration test, or DAST against the running application.
+- A review of the LLM providers' data-retention settings.
+- A threat model update for multi-instance deployments.

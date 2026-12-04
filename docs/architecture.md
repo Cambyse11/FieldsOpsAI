@@ -97,9 +97,23 @@ cannot be bypassed by choosing a different entry point.
 | `observability` | OTel setup, Langfuse integration, run/step persistence | Block a request if tracing fails |
 | `evaluation` (+ top-level `evals/`) | Runners, scoring and benchmark in `fieldops.evaluation`; scenario/gold datasets and reports in `evals/` | Be imported by application modules |
 
-Module boundary rule: a module imports another module only through its `service`
-interface, never its ORM models or repositories. (Enforced later with `import-linter`
-in CI — Phase 7.)
+Module boundary rules, checked in CI by `import-linter` (contracts in
+`backend/pyproject.toml`):
+
+- `core` imports no other application package.
+- Application code never imports `evaluation`, `devtools` or `synthetic`.
+- Domain modules never import `ai.agent`, `ai.providers` or `ai.tools`. One exception:
+  the approval endpoint resumes the paused agent run.
+- `ai.providers` knows nothing about the use case. One exception: the fake provider loads
+  the agent's demo policy.
+- `ai.agent` never imports ORM models or the database session. It reads data through
+  tools and domain services.
+- `mcp_server` cannot reach the agent graph, its run manager or a model client.
+
+Deviation from the Phase 0 plan: domain modules may import each other's ORM models,
+which the plan forbade. Foreign-key joins (an incident's equipment, an intervention's
+requester) need them, and wrapping every join in a service call would add indirection
+without protecting anything.
 
 ## 4. Directory structure (target)
 
@@ -148,10 +162,11 @@ fieldops-ai/
 │   └── reports/                  # generated, committed benchmark reports
 ├── docs/
 │   ├── architecture.md  data-model.md  api.md  security.md  evaluation.md
-│   ├── roadmap.md  conventions.md
+│   ├── deployment.md  roadmap.md  conventions.md
 │   └── decisions/                # ADRs
-├── .github/workflows/ci.yml
-├── docker-compose.yml
+├── .github/workflows/ci.yml  .github/dependabot.yml
+├── docker-compose.yml        # full stack; docker-compose.models.yml: local model overlay
+├── loadtest/api-load.js      # k6
 └── .env.example
 ```
 
@@ -401,13 +416,23 @@ See [ADR-0011](decisions/0011-mcp-server.md) for the choices below.
 
 ## 9. Infrastructure
 
-- **Local / demo**: Docker Compose — `db` (pgvector/pgvector:0.8.7-pg18), `backend`,
-  `frontend` (Phase 5). Langfuse is an **optional** compose profile or Langfuse Cloud
-  ([ADR-0008](decisions/0008-observability.md)) because a self-hosted Langfuse v3 brings
-  ClickHouse, Redis and object storage — heavier than the application itself.
-- **CI**: GitHub Actions — lint (Ruff), types (MyPy), tests (Pytest against a Postgres
-  service container), frontend lint/tests, Docker build, dependency audit.
+- **Local / demo**: Docker Compose, with services `db` (pgvector/pgvector:0.8.7-pg18),
+  `migrate` (one-shot), `seed` (`demo` profile), `backend` and `frontend`; see
+  [deployment](deployment.md). Langfuse is not in the compose stack. Use Langfuse Cloud
+  or any OTLP endpoint ([ADR-0008](decisions/0008-observability.md)): a self-hosted
+  Langfuse v3 brings ClickHouse, Redis and object storage, which is heavier than the
+  application itself.
+- **CI**: GitHub Actions (`.github/workflows/ci.yml`), five jobs:
+  - `backend`: Ruff, MyPy, import-linter, pip-audit, Pytest against a PostgreSQL service
+    container;
+  - `frontend`: typecheck, ESLint, Prettier, Vitest, build, `npm audit`;
+  - `e2e`: Playwright;
+  - `secrets`: gitleaks over the full history;
+  - `images`: Compose validation, image build, Trivy scan, stack health check.
+
+  Actions are pinned to commit SHAs. Dependabot proposes the updates.
 - **Configuration**: environment variables only, validated at startup by
   `pydantic-settings`; the app refuses to start with insecure defaults outside `development`.
-- **No cloud deployment is claimed.** Deployment documentation in Phase 7 will describe
-  what a production deployment would require, distinct from what was actually done.
+- **No cloud deployment is claimed.** [deployment.md](deployment.md) lists what a
+  production deployment requires and reports the local load test, keeping what was done
+  separate from what was not.
