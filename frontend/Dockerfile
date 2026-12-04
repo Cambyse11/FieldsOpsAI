@@ -3,13 +3,13 @@
 # BACKEND_URL is read when the app is built (the /api rewrite is compiled into the
 # server's manifest), so it is a build argument, not a runtime variable.
 
-FROM node:24.22.1-trixie-slim AS deps
+FROM node:26.14.0-trixie-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 # Lockfile only; no install scripts run.
 RUN npm ci --ignore-scripts --no-audit --no-fund
 
-FROM node:24.22.1-trixie-slim AS builder
+FROM node:26.14.0-trixie-slim AS builder
 WORKDIR /app
 ARG BACKEND_URL=http://backend:8000
 ENV BACKEND_URL=${BACKEND_URL} \
@@ -19,7 +19,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
 
-FROM node:24.22.1-trixie-slim AS runtime
+FROM node:26.14.0-trixie-slim AS runtime
 # Debian security updates on top of the base image (pinned tags are not rebuilt for every
 # fix). Set OS_SECURITY_UPDATES=false only where the build cannot reach the Debian mirrors.
 ARG OS_SECURITY_UPDATES=true
