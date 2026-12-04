@@ -7,7 +7,8 @@
 - Ground-truth failure modes are *not* written to the database (see schemas.py).
 - The technical corpus is uploaded and ingested (chunked + embedded) like any upload.
 - `--reset` truncates application tables first; without it, seeding a non-empty
-  database is refused instead of mixing datasets.
+  database is refused instead of mixing datasets, or skipped with `--skip-if-seeded`
+  (used by the Docker Compose `seed` service).
 """
 
 import argparse
@@ -199,7 +200,14 @@ async def load_corpus(
     return len(version_ids)
 
 
-async def seed(settings: Settings, *, seed_value: int, reset: bool, password: str) -> None:
+async def seed(
+    settings: Settings,
+    *,
+    seed_value: int,
+    reset: bool,
+    password: str,
+    skip_if_seeded: bool = False,
+) -> None:
     if settings.environment is Environment.PRODUCTION:
         raise SystemExit("Refusing to load synthetic data with ENVIRONMENT=production.")
     db = Database(settings)
@@ -208,6 +216,9 @@ async def seed(settings: Settings, *, seed_value: int, reset: bool, password: st
             if reset:
                 await _truncate_all(session)
             elif await session.scalar(select(func.count()).select_from(User)):
+                if skip_if_seeded:
+                    print("Database already holds data; nothing seeded.")
+                    return
                 raise SystemExit("Database is not empty. Re-run with --reset to replace its data.")
             data = generate_dataset(seed_value, reference_time=datetime.now(UTC))
             await load_dataset(session, data, password)
@@ -230,12 +241,25 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Load the FieldOps AI synthetic dataset.")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--reset", action="store_true", help="truncate application tables first")
+    parser.add_argument(
+        "--skip-if-seeded",
+        action="store_true",
+        help="exit successfully when the database already holds data (container start-up)",
+    )
     args = parser.parse_args()
 
     password = os.environ.get("SEED_USER_PASSWORD") or _password_from_dotenv()
     if not password or len(password) < MIN_SEED_PASSWORD_LENGTH:
         sys.exit(f"Set SEED_USER_PASSWORD (at least {MIN_SEED_PASSWORD_LENGTH} characters).")
-    run(seed(get_settings(), seed_value=args.seed, reset=args.reset, password=password))
+    run(
+        seed(
+            get_settings(),
+            seed_value=args.seed,
+            reset=args.reset,
+            password=password,
+            skip_if_seeded=args.skip_if_seeded,
+        )
+    )
 
 
 def _password_from_dotenv() -> str | None:

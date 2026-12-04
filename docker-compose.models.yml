@@ -1,0 +1,15 @@
+# Overlay for networks where containers cannot download the embedding and reranker models
+# (for example behind a TLS-inspecting proxy). Put the model folders on the host once
+# (README, "Filtered networks"), then:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.models.yml --profile demo up -d
+x-models: &models
+  environment:
+    EMBEDDING_MODEL_PATH: /models/bge-small-en-v1.5
+    RERANKER_MODEL_PATH: /models/ms-marco-MiniLM-L-6-v2
+  volumes:
+    - ${MODELS_DIR:-./.cache/models}:/models:ro
+
+services:
+  seed: *models
+  backend: *models

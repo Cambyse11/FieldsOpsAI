@@ -16,6 +16,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // The Docker image sets NEXT_OUTPUT=standalone (a self-contained server.js).
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   poweredByHeader: false,
   // Proxied SSE responses must not be buffered by compression.
   compress: false,

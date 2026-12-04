@@ -1,7 +1,35 @@
-# Local development / demo stack.
-# Database (PostgreSQL 18 + pgvector) and backend API. Frontend is added in Phase 5,
-# an optional "observability" profile (self-hosted Langfuse) in Phase 6.
+# Full local stack: PostgreSQL + pgvector, migrations, backend API, Next.js frontend.
+#
+#   docker compose up -d --build                  # empty database, migrated
+#   docker compose --profile demo up -d --build   # same, plus the synthetic demo dataset
+#
+# Filtered networks (containers cannot download models): add
+# `-f docker-compose.yml -f docker-compose.models.yml` to use pre-downloaded models.
+# See docs/deployment.md.
 name: fieldops
+
+x-backend: &backend
+  image: fieldops-backend:local
+  build:
+    context: ./backend
+    args:
+      OS_SECURITY_UPDATES: ${OS_SECURITY_UPDATES:-true}
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-fieldops}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-fieldops}
+    # Host folders configured in .env do not exist inside the container. Empty means
+    # "download into MODEL_CACHE_DIR"; docker-compose.models.yml mounts local copies.
+    EMBEDDING_MODEL_PATH: ""
+    RERANKER_MODEL_PATH: ""
+  volumes:
+    - model-cache:/var/cache/fieldops/models
+  read_only: true
+  tmpfs:
+    - /tmp
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
 
 services:
   db:
@@ -22,18 +50,69 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    restart: unless-stopped
 
-  backend:
-    build:
-      context: ./backend
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-fieldops}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-fieldops}
+  # One-shot: brings the schema to the latest migration, then exits.
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
     depends_on:
       db:
         condition: service_healthy
+    restart: "no"
+
+  # One-shot, `demo` profile only: loads the synthetic dataset into an empty database.
+  # Refuses to run with ENVIRONMENT=production.
+  seed:
+    <<: *backend
+    command: ["python", "-m", "fieldops.synthetic.seed", "--seed", "42", "--skip-if-seeded"]
+    profiles: ["demo"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
+  backend:
+    <<: *backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-fieldops}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-fieldops}
+      EMBEDDING_MODEL_PATH: ""
+      RERANKER_MODEL_PATH: ""
+      # Requests arrive through the Next.js proxy, which forwards the client's
+      # X-Forwarded-For header unchanged but does not add one. Trusting it is only safe
+      # behind an edge proxy that sets the header; then list the frontend's address here
+      # (docs/deployment.md). Default: not trusted, so the backend sees the frontend's
+      # address and every user shares the per-IP login limit (docs/security.md).
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    restart: unless-stopped
+
+  frontend:
+    image: fieldops-frontend:local
+    build:
+      context: ./frontend
+      args:
+        BACKEND_URL: http://backend:8000
+        OS_SECURITY_UPDATES: ${OS_SECURITY_UPDATES:-true}
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache:uid=1000,gid=1000
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
 
 volumes:
   db-data:
+  model-cache:
