@@ -65,8 +65,11 @@ table-driven permissions; that is listed as future work, not built speculatively
 ## 4. Data protection
 
 - Synthetic data only; no real company data anywhere in the repository.
-- Secrets only from environment (`pydantic.SecretStr`); never logged; Langfuse traces pass
-  through a redaction function (emails, tokens, API keys patterns).
+- Secrets only from environment (`pydantic.SecretStr`); never logged. Traces (OTLP /
+  Langfuse) carry identifiers, counts, latencies and token usage only: prompts, evidence
+  and model outputs are exported only when `OTEL_CAPTURE_CONTENT=true` (truncated to 4,000
+  characters), and tool spans record argument *names*, never values. There is no
+  pattern-based redaction of captured content, so it must stay off with real data.
 - Uploads: allowlisted types checked by **magic bytes**, not extension; size limit; SHA-256
   stored; files stored outside any web-served path; parsers run with page/size limits to
   bound decompression-bomb style inputs.

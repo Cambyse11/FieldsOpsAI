@@ -118,14 +118,20 @@ SSE event types: `run.started`, `node.completed`, `tool.called`, `tool.result`,
 | POST | `/interventions/{reference}/reject` | `interventions:approve` | Comment required |
 | GET | `/interventions/{reference}/approvals` | `interventions:read` | *(planned)* Approval history (today: embedded in the detail response) |
 
-### Analytics, observability, evaluation, audit *(planned, Phases 5–6)*
+### Observability *(Phase 6)*
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/observability/metrics?days=30` | `observability:read` | `days` 1–365. Runs by status / outcome / provider, input and output tokens, estimated cost (priced runs only), run active time and model-call latency p50/p95, per-tool calls / failures / p95, approvals (proposed, approved, rejected, expired, pending, executed, approval rate). `data_origin: "runtime"` |
+
+Agent run list and detail responses include `active_ms`: execution time of the run
+excluding waits for a clarification or a human decision.
+
+### Analytics, evaluation, audit *(planned)*
 | Method | Path | Permission |
 |---|---|---|
 | GET | `/analytics/overview` | `analytics:read` |
 | GET | `/analytics/incident-trends?bucket=week` | `analytics:read` |
-| GET | `/observability/agent-runs?status=&from=&to=` | `observability:read` *(today: `GET /agent-runs` above, no date filter)* |
-| GET | `/observability/metrics` (tokens, cost, latency p50/p95, tool failure rate, approval rate) | `observability:read` |
-| GET | `/evaluations` / `/evaluations/{id}` | `observability:read` |
+| GET | `/evaluations` / `/evaluations/{id}` | `observability:read` *(today: benchmark reports are files in `evals/reports/`)* |
 | GET | `/audit-logs?actor=&action=&from=&to=` | `audit:read` |
 
 Every analytics/observability response carries a `data_origin` field

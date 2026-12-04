@@ -95,7 +95,7 @@ cannot be bypassed by choosing a different entry point.
 | `ai.agent` | LangGraph state, nodes, routing, confidence rubric, prompts | Touch the DB except via tools/services |
 | `mcp_server` | Expose a *subset* of tools over MCP, map MCP identity to an app user | Expose raw SQL or approval capabilities |
 | `observability` | OTel setup, Langfuse integration, run/step persistence | Block a request if tracing fails |
-| `evals` (top-level) | Scenario datasets, runners, metrics, reports | Be imported by application code |
+| `evaluation` (+ top-level `evals/`) | Runners, scoring and benchmark in `fieldops.evaluation`; scenario/gold datasets and reports in `evals/` | Be imported by application modules |
 
 Module boundary rule: a module imports another module only through its `service`
 interface, never its ORM models or repositories. (Enforced later with `import-linter`

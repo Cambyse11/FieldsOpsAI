@@ -27,3 +27,18 @@ requires PostgreSQL, ClickHouse, Redis/Valkey and S3-compatible storage.
 - − Some duplication between Langfuse traces and app tables; acceptable as they serve
   different audiences (engineers debugging vs. operations dashboard).
 - − Tracing must be fail-open and redact secrets/PII before export.
+
+## Implementation notes (Phase 6)
+- Spans: `agent.run` (one per execution segment, `langfuse.session.id` = run id),
+  `agent.node <name>`, `gen_ai.generate` (GenAI semantic-convention attributes: system,
+  model, token usage) and `agent.tool <name>`; FastAPI server spans when an exporter is set.
+- Export over OTLP/HTTP to `OTEL_EXPORTER_OTLP_ENDPOINT` and/or Langfuse's OTLP endpoint
+  (`/api/public/otel/v1/traces`, Basic auth from the Langfuse keys); no Langfuse SDK. With
+  neither configured, no exporter runs. Export is batched with a 5 s timeout and never
+  fails a request or a run.
+- Redaction is by omission: content (prompts, evidence, outputs) is exported only when
+  `OTEL_CAPTURE_CONTENT=true`; tool spans carry argument names, not values.
+- In-app metrics: `GET /observability/metrics`, computed in SQL from `agent_runs`,
+  `agent_steps` and `interventions`; `agent_runs.active_ms` excludes human waits.
+- Not verified against a live Langfuse instance (no credentials in this environment); the
+  export path is covered by tests with an in-memory exporter.
