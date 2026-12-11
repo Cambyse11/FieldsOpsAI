@@ -33,7 +33,7 @@ x-backend: &backend
 
 services:
   db:
-    image: pgvector/pgvector:0.8.7-pg18-trixie
+    image: pgvector/pgvector:1.0.0-pg18-trixie
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-fieldops}
       POSTGRES_USER: ${POSTGRES_USER:-fieldops}
