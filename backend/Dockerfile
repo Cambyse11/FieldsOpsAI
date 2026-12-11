@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Multi-stage build: dependencies are resolved from the committed uv.lock only.
 
-FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.14 AS uv
 
 FROM python:3.14.10-slim-trixie AS builder
 COPY --from=uv /uv /usr/local/bin/uv
